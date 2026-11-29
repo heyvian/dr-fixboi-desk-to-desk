@@ -21,6 +21,7 @@ from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT, VERSION
 from file_copy import copy_into, next_copy_path, snapshot
 from mirror import Mirror, drive_identity, find_original, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc, volume_name
+from recovery_ui import RecoveryPane
 import remote_desktop
 import updates
 import windows_setup
@@ -160,6 +161,9 @@ class Vian:
         startup = ttk.Frame(tabs, padding=18)
         tabs.add(startup, text="Startup & tray")
         self.build_startup(startup)
+        recovery = ttk.Frame(tabs, padding=18)
+        tabs.add(recovery, text="Recovery")
+        self.recovery_pane = RecoveryPane(recovery, self, USER_ROOT / "recovery.json")
 
         navigation = ttk.Frame(browse)
         navigation.pack(fill="x", pady=(0, 10))
@@ -385,7 +389,7 @@ class Vian:
             if error:
                 self.update_status.set(f"Couldn’t download the update · {error}")
                 return
-            if self.file_operation or self.install_button.instate(["disabled"]):
+            if self.file_operation or self.recovery_pane.busy or self.install_button.instate(["disabled"]):
                 self.update_status.set("Update downloaded. Finish the active setup or file operation, then check again.")
                 return
             self.pending_installer = installer
@@ -1109,9 +1113,9 @@ class Vian:
                                    "Open the sync folder to review them.", parent=self.window)
 
     def exit(self):
-        if self.file_operation:
+        if self.file_operation or self.recovery_pane.busy:
             self.show_window()
-            messagebox.showinfo("Desk to Desk", "Wait for the current file operation to finish before exiting.",
+            messagebox.showinfo("Desk to Desk", "Wait for the current file or recovery operation to finish before exiting.",
                                 parent=self.window)
             return
         self.stopping.set()

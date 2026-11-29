@@ -40,6 +40,9 @@ jobs:
       - name: Test two isolated Windows sync peers
         shell: pwsh
         run: python tests/sync_integration.py "./check/Dr. FixBoi Desk to Desk/syncthing.exe"
+      - name: Install and exercise the independent wake sender
+        shell: pwsh
+        run: ./tests/recovery_worker_smoke.ps1 -Payload (Resolve-Path 'check/Dr. FixBoi Desk to Desk').Path
       - name: Build the Windows installer
         shell: pwsh
         run: |
