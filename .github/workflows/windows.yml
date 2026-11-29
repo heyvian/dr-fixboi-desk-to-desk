@@ -33,7 +33,7 @@ jobs:
         run: |
           Expand-Archive dist/Desk-to-Desk-Windows-x64.zip -DestinationPath check
           Set-Location 'check/Dr. FixBoi Desk to Desk'
-          & ./python/python.exe -c 'import tkinter; root = tkinter.Tk(); root.iconbitmap("desk-to-desk.ico"); root.destroy(); import drive_link'
+          & ./python/python.exe -c 'import tkinter, qrcode; root = tkinter.Tk(); root.iconbitmap("desk-to-desk.ico"); qr = qrcode.QRCode(); qr.add_data("local pairing smoke test"); assert qr.get_matrix(); root.destroy(); import drive_link'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./syncthing.exe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -76,11 +76,35 @@ jobs:
             dist/Desk-to-Desk-Windows-x64-Setup.sha256
           if-no-files-found: error
 
+  android-wake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and verify the Android wake sender
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ] || [ ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Desk-to-Desk-Wake-Sender-unsigned
+          path: |
+            dist/Desk-to-Desk-Wake-Sender-unsigned.apk
+            dist/Desk-to-Desk-Wake-Sender-unsigned.sha256
+          if-no-files-found: error
+
   publish-preview:
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && startsWith(inputs.release_tag, 'v'))
-    needs: windows-x64
+    needs: [windows-x64, android-wake]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -92,7 +116,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Desk-to-Desk-Windows-x64
-      - name: Publish the Windows preview
+      - name: Publish Desk to Desk
         env:
           GH_TOKEN: ${{ github.token }}
           VIAN_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -101,4 +125,4 @@ jobs:
           gh release create "$VIAN_RELEASE_TAG" Desk-to-Desk-Windows-x64.zip Desk-to-Desk-Windows-x64.sha256 \
             Desk-to-Desk-Windows-x64-Setup.exe Desk-to-Desk-Windows-x64-Setup.sha256 \
             --verify-tag --notes-from-tag --prerelease \
-            --title "Desk to Desk $VIAN_RELEASE_TAG Windows preview"
+            --title "Desk to Desk $VIAN_RELEASE_TAG preview"

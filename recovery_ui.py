@@ -68,6 +68,7 @@ class RecoveryPane:
             ("Set up service recovery…", self.configure_services),
             ("Set up Wake-on-LAN…", self.configure_wake),
             ("Copy a setup code…", self.copy_saved),
+            ("Show wake QR…", self.show_qr),
         ])
         self.note(parent, "Recovery starts Tailscale and RustDesk on a running PC. Wake from shutdown requires Ethernet "
                           "and firmware support. Wake over the internet also needs a sender on your home network.")
@@ -246,6 +247,35 @@ class RecoveryPane:
                 return
             self.copy_code(profile)
             self.status.set("Setup code copied. Share it only with devices you control.")
+
+    def show_qr(self):
+        profile = self.profiles.get("host_wake")
+        if not profile or not profile.get("relay"):
+            self.status.set("Set up Wake-on-LAN with an HTTPS relay first.")
+            return
+        try:
+            import qrcode
+        except ImportError:
+            self.status.set("Use the packaged build for QR pairing, or copy the setup code.")
+            return
+        code = qrcode.QRCode()
+        code.add_data(recovery.pairing_code(profile))
+        code.make(fit=True)
+        matrix = code.get_matrix()
+        scale = max(2, 360 // len(matrix))
+        side = scale * len(matrix)
+        pixels = b"".join(
+            b"".join((b"\x00" if dark else b"\xff") * 3 * scale for dark in row) * scale
+            for row in matrix
+        )
+        dialog = tk.Toplevel(self.app.window)
+        dialog.title("Pair the Android wake sender")
+        dialog.transient(self.app.window)
+        ttk.Label(dialog, text="Scan with Desk to Desk Wake Sender. Keep this code private.", padding=12).pack()
+        dialog.qr = tk.PhotoImage(data=f"P6\n{side} {side}\n255\n".encode("ascii") + pixels,
+                                  format="PPM", master=dialog)
+        ttk.Label(dialog, image=dialog.qr, padding=8).pack()
+        ttk.Button(dialog, text="Done", command=dialog.destroy).pack(pady=(0, 12))
 
     def pair(self):
         profile = self.ask_code("Pair a home PC")

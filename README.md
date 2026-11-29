@@ -72,6 +72,7 @@ Both PCs and the source drive must stay online for live access. Share only folde
 | [Python Build Standalone](https://github.com/astral-sh/python-build-standalone/releases/tag/20261124) | The portable Windows Python distribution. |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | Builds the Windows setup executable and uninstaller. |
 | [Windows SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview) | The built-in Windows protocol used for live folder access and mapped drives. |
+| [python-qrcode](https://github.com/lincolnloop/python-qrcode) and [ZXing](https://github.com/zxing/zxing) | Generate the pairing QR on Windows and scan it on the Android wake sender. |
 
 ## Build and verify
 

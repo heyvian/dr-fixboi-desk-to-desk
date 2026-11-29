@@ -1,0 +1,10 @@
+<resources>
+    <style name="WakeTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#593F76</item>
+        <item name="android:windowBackground">#FCF6EB</item>
+        <item name="android:statusBarColor">#241139</item>
+        <item name="android:navigationBarColor">#241139</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

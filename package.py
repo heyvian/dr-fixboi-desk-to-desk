@@ -18,6 +18,11 @@ PYTHON_SHA256 = "a455077dd29dd8637b3ab6d745fc0a210d3504a0dd6bd31195ce1e11a81ec9a
 SYNCTHING_NAME = f"syncthing-windows-amd64-v{ENGINE_VERSION}"
 SYNCTHING_URL = f"https://github.com/syncthing/syncthing/releases/download/v{ENGINE_VERSION}/{SYNCTHING_NAME}.zip"
 SYNCTHING_SHA256 = "3ce7da770f546a8d02b65b2e7ee31f2a3b8b7c3f990ede045590cca4172ecfe1"
+QRCODE_URL = (
+    "https://files.pythonhosted.org/packages/dd/b8/d2d6d731733f51684bbf76bf34dab3b70a9148e8f2cef2bb544fccec681a/"
+    "qrcode-8.2-py3-none-any.whl"
+)
+QRCODE_SHA256 = "16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f"
 SOURCE = Path(__file__).resolve().parent
 
 
@@ -34,13 +39,19 @@ def build(downloads, output):
     downloads.mkdir(parents=True, exist_ok=True)
     python = download(PYTHON_URL, PYTHON_SHA256, downloads / "python.tar.gz")
     syncthing = download(SYNCTHING_URL, SYNCTHING_SHA256, downloads / "syncthing.zip")
+    qrcode = download(QRCODE_URL, QRCODE_SHA256, downloads / "qrcode.whl")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temporary:
         application = Path(temporary) / "Dr. FixBoi Desk to Desk"
         application.mkdir()
         with tarfile.open(python) as archive:
             archive.extractall(application, filter="data")
-        shutil.rmtree(application / "python" / "Lib" / "site-packages", ignore_errors=True)
+        site_packages = application / "python" / "Lib" / "site-packages"
+        shutil.rmtree(site_packages, ignore_errors=True)
+        with ZipFile(qrcode) as archive:
+            for name in archive.namelist():
+                if name.startswith(("qrcode/", "qrcode-8.2.dist-info/")):
+                    archive.extract(name, site_packages)
         with ZipFile(syncthing) as archive:
             for name in ["syncthing.exe", "LICENSE.txt"]:
                 target = "Syncthing-LICENSE.txt" if name == "LICENSE.txt" else name
