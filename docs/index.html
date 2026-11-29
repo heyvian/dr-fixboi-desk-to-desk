@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#241139">
+  <meta name="description" content="Download Dr. FixBoi®’s VIAN for Windows. Connect to your home PC, copy or sync project files, and open remote folders from your desktop apps.">
+  <title>Dr. FixBoi®’s VIAN · Download for Windows</title>
+  <link rel="stylesheet" href="vian.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="header">
+    <div class="shell header-inner">
+      <a class="signature" href="./"><span class="mark" aria-hidden="true">✦</span> Dr. FixBoi<sup>®</sup></a>
+      <nav aria-label="Page sections">
+        <a href="#install">Install</a>
+        <a href="#workflows">Workflows</a>
+        <a href="#credits">Credits</a>
+        <a href="https://github.com/heyvian/dr-fixboir-VIAN">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero shell" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="eyebrow">Dr. FixBoi<sup>®</sup>’s Windows utility</p>
+        <h1 id="title">VIAN<span aria-hidden="true">.</span></h1>
+        <p class="expansion">VPN <span>·</span> I/O <span>·</span> API <span>·</span> NAT</p>
+        <p class="intro">Control your home PC, copy project files, and sync your saves between Windows computers.</p>
+        <div class="download-actions">
+          <a class="button" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.0/VIAN-Windows-x64.zip">Download for Windows</a>
+          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.0">Release notes</a>
+        </div>
+        <p class="metadata">v0.3.0 preview · Windows 10/11 x64 · ZIP</p>
+      </div>
+
+      <figure class="topology" aria-label="The home PC runs the application. The laptop controls it remotely while VIAN syncs selected files in both directions.">
+        <div class="diagram-header"><span>PCs</span><span>VIAN</span></div>
+        <div class="network" aria-hidden="true">
+          <div class="station">
+            <div class="computer desktop"><div class="screen"><div class="screen-bar"></div><div class="workarea"><i></i><i></i><i></i></div></div></div>
+            <div class="stand"></div>
+            <p>Home PC</p><span>Runs Rhino</span>
+          </div>
+          <div class="connection">
+            <span>Remote desktop</span><div class="wire"></div>
+            <span>File sync</span>
+          </div>
+          <div class="station">
+            <div class="computer laptop"><div class="screen"><div class="screen-bar"></div><div class="workarea"><i></i><i></i><i></i></div></div></div>
+            <div class="base"></div>
+            <p>Laptop</p><span>Connects from school</span>
+          </div>
+        </div>
+        <figcaption>Run Rhino at home. Keep your project copy at school in sync.</figcaption>
+      </figure>
+    </section>
+
+    <section id="install" class="section section-light">
+      <div class="shell section-grid">
+        <div class="section-lead">
+          <h2>Install and connect</h2>
+          <p>Set up both PCs once. You’ll need administrator access to install the connection tools and configure the home PC.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Install VIAN on both PCs</h3>
+            <p>Extract the entire ZIP and run <code>Install VIAN.cmd</code>. You can open VIAN from the Windows Start menu afterward.</p>
+          </li>
+          <li>
+            <h3>Connect with Tailscale</h3>
+            <p>In <strong>Setup</strong>, choose <strong>Install and connect</strong>. VIAN downloads and checks the official Tailscale and RustDesk installers when needed. Approve the Windows prompts and sign into the same Tailscale account on both PCs.</p>
+          </li>
+          <li>
+            <h3>Set up the home PC</h3>
+            <p>Choose <strong>Open RustDesk</strong> and set a permanent password under <strong>Settings → Security</strong>. Return to VIAN, select your laptop, and choose <strong>Configure this PC as host</strong>. Keep the home PC awake while you’re away.</p>
+          </li>
+          <li>
+            <h3>Start a remote session</h3>
+            <p>On the laptop, choose your home PC in <strong>Remote Desktop</strong> and select <strong>Connect</strong>. Enter the password in RustDesk. The desktop opens in RustDesk’s window while VIAN stays available for files.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="workflows" class="section shell">
+      <div class="section-lead wide">
+        <h2>Choose how files move</h2>
+        <p>Open <strong>Browse drives</strong>, find the file or folder you want, and pick the action that fits your work.</p>
+      </div>
+      <div class="operations">
+        <article>
+          <span class="operation-name">Copy once</span>
+          <h3>Send a project snapshot</h3>
+          <p>Use <strong>Copy once to PC</strong> to send a selection and keep later edits independent. <strong>Copy to this PC</strong> saves a local copy from a drive or live share.</p>
+        </article>
+        <article>
+          <span class="operation-name">Two-way sync</span>
+          <h3>Keep both copies current</h3>
+          <p>Use <strong>Sync selected file or folder</strong> to mirror the source folder hierarchy and send completed saves both ways. VIAN keeps both versions when edits conflict.</p>
+        </article>
+        <article>
+          <span class="operation-name">Live access</span>
+          <h3>Open a folder directly</h3>
+          <p>Choose <strong>Make folder accessible</strong> and a destination PC. In <strong>Live access</strong> on that PC, browse the encrypted Windows share or map it to a drive letter.</p>
+        </article>
+      </div>
+      <div class="notes">
+        <details open>
+          <summary>Pair PCs for copy and sync</summary>
+          <p>In <strong>Computers &amp; sync</strong>, copy each PC’s sync Device ID and add it on the other PC with <strong>Pair a computer…</strong>. When you send a file or folder, accept its invitation on the receiving PC and select where to put it.</p>
+        </details>
+        <details>
+          <summary>Use two monitors</summary>
+          <p>In RustDesk’s <strong>Display</strong> settings, enable <strong>Show displays as individual windows</strong>. On the laptop, use Windows’ <strong>Extend</strong> mode with the external screen and try RustDesk’s <strong>Use all my displays for the remote session</strong>. Two independent remote screens require two active home-PC displays. A virtual display or HDMI dummy adapter can supply the second one.</p>
+        </details>
+        <details>
+          <summary>Work from a USB drive</summary>
+          <p>Choose sync to keep a working copy on the other PC. Live access requires the original drive and its PC to stay online. When reconnecting a USB drive used for folder sync, use its original Windows drive letter.</p>
+        </details>
+        <details>
+          <summary>Check compatibility and preview status</summary>
+          <p>This preview targets Windows 10 and 11 on x64. The ZIP is unsigned. Transfer behavior was tested with two Syncthing peers, and the setup helpers were checked separately. Windows installation, live sharing, and dual-monitor performance still need a real-device test.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="credits" class="section section-light">
+      <div class="shell section-grid">
+        <div class="section-lead">
+          <h2>Credits</h2>
+          <p>VIAN is a Dr. FixBoi<sup>®</sup> project built with these tools and libraries.</p>
+        </div>
+        <dl class="credits">
+          <div><dt><a href="https://github.com/rustdesk/rustdesk">RustDesk</a></dt><dd>Remote desktop and multi-monitor controls. VIAN downloads the official Windows installer.</dd></div>
+          <div><dt><a href="https://github.com/tailscale/tailscale">Tailscale</a></dt><dd>Private connections between PCs, built on <a href="https://www.wireguard.com/">WireGuard</a>. VIAN downloads the official Windows installer.</dd></div>
+          <div><dt><a href="https://github.com/syncthing/syncthing/tree/v2.1.7">Syncthing</a></dt><dd>Bundled file synchronization, transfers, versioning, and conflict copies.</dd></div>
+          <div><dt><a href="https://www.python.org/">Python</a> and <a href="https://www.tcl-lang.org/">Tcl/Tk</a></dt><dd>Application runtime and desktop interface, packaged via <a href="https://github.com/astral-sh/python-build-standalone">Python Build Standalone</a>.</dd></div>
+          <div><dt><a href="https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview">Windows SMB</a></dt><dd>Native Windows file sharing for mapped drives and live folder access.</dd></div>
+        </dl>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer">
+    <span>Dr. FixBoi<sup>®</sup>’s VIAN</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/heyvian/dr-fixboir-VIAN">Source and README</a>
+      <a href="https://github.com/heyvian/dr-fixboir-VIAN/issues">Report an issue</a>
+    </nav>
+  </footer>
+</body>
+</html>

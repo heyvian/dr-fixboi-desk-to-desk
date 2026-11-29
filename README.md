@@ -2,7 +2,11 @@
 
 **VPN · I/O · API · NAT**
 
-VIAN is a Windows app for connecting your PCs, launching remote desktop sessions, and managing project files on local, portable, and shared drives.
+VIAN connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
+
+[Download for Windows x64](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.0/VIAN-Windows-x64.zip) · [Install and use VIAN](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.0)
+
+The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The ZIP is unsigned.
 
 ## Install VIAN and connect your computers
 
@@ -37,10 +41,21 @@ Folder sync propagates renames and deletions. The sync engine retains up to five
 
 Both PCs and the source drive must stay online for live access. Share only folders you intend the other Windows account to access. Choose sync for a project that needs to stay workable while the source drive is disconnected.
 
+## Credits
+
+| Project | Role in VIAN |
+| --- | --- |
+| [RustDesk](https://github.com/rustdesk/rustdesk) | Remote desktop, input, and multi-monitor controls. VIAN installs the official Windows client during setup. |
+| [Tailscale](https://github.com/tailscale/tailscale) and [WireGuard](https://www.wireguard.com/) | The private connection between PCs. VIAN installs the official Tailscale Windows client during setup. |
+| [Syncthing](https://github.com/syncthing/syncthing/tree/v2.1.7) | The bundled engine for encrypted sync, file version history, and conflict copies. Its Mozilla Public License 2.0 is included in the ZIP. |
+| [Python](https://www.python.org/) and [Tcl/Tk](https://www.tcl-lang.org/) | The bundled application runtime and desktop interface. Runtime licenses are included in the ZIP. |
+| [Python Build Standalone](https://github.com/astral-sh/python-build-standalone/releases/tag/20261124) | The portable Windows Python distribution. |
+| [Windows SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview) | The built-in Windows protocol used for live folder access and mapped drives. |
+
 ## Build and verify
 
 Use Python 3.12 or later and run `python package.py`. The builder verifies the pinned Windows x64 Python and Syncthing runtime archives and produces an unsigned ZIP in `dist`. The installer fetches the official Tailscale and RustDesk releases at setup time. The GitHub Actions workflow builds the ZIP, smoke-tests the Windows runtime, and exercises two isolated Syncthing peers.
 
 For local development on Windows, put `syncthing.exe` beside the Python source and run `python drive_link.py` with a Python installation that includes Tk.
 
-The portable build includes [Syncthing](https://github.com/syncthing/syncthing/tree/v2.1.7) under the Mozilla Public License 2.0 and an unmodified runtime from [Python Build Standalone](https://github.com/astral-sh/python-build-standalone/releases/tag/20261124). Their license text is packaged alongside the binaries.
+Transfer behavior was verified with two Syncthing peers, including save-back, one-time copies, reconnects, and simultaneous-edit conflicts. Full Windows installation, live sharing, and dual-monitor performance still need a real-device test.
