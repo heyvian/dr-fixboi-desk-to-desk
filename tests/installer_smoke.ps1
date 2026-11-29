@@ -26,8 +26,14 @@ $startupKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startupName = 'DrFixBoiDeskToDesk'
 $startupCommand = '"{0}" -B "{1}" --startup' -f (Join-Path $payload 'python\pythonw.exe'), (Join-Path $payload 'drive_link.py')
 
+function Get-StartupCommand {
+    if (Test-Path -LiteralPath $startupKey) {
+        (Get-Item -LiteralPath $startupKey).GetValue($startupName)
+    }
+}
+
 Run-Setup $installer
-if (Get-ItemPropertyValue -Path $startupKey -Name $startupName -ErrorAction SilentlyContinue) {
+if (Get-StartupCommand) {
     throw 'Setup enabled startup without asking.'
 }
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
@@ -51,7 +57,7 @@ try {
     & ./python/python.exe -B -c "import drive_link, updates; assert drive_link.VERSION == '$Version'"
     if ($LASTEXITCODE -ne 0) { throw 'The installed application did not load.' }
     & ./python/python.exe -B -c 'import windows_startup as s; s.configure(True); assert s.enabled(); s.configure(False); assert not s.enabled(); s.configure(True)'
-    if ($LASTEXITCODE -ne 0 -or (Get-ItemPropertyValue -Path $startupKey -Name $startupName) -ne $startupCommand) {
+    if ($LASTEXITCODE -ne 0 -or (Get-StartupCommand) -ne $startupCommand) {
         throw 'The startup option did not toggle the installed background launch.'
     }
     $syncPID = & ./python/python.exe -B -c 'from engine import Engine; engine = Engine(); engine.start(isolated=True); print(engine.process.pid)'
@@ -62,7 +68,7 @@ try {
 
 Set-ItemProperty -Path $startupKey -Name $startupName -Value ($startupCommand.Replace($payload, (Join-Path $program 'versions\0.0.1')))
 Run-Setup $installer
-if ((Get-ItemPropertyValue -Path $startupKey -Name $startupName) -ne $startupCommand) {
+if ((Get-StartupCommand) -ne $startupCommand) {
     throw 'Setup did not preserve and refresh the enabled startup entry.'
 }
 if (Get-Process -Id ([int]$syncPID) -ErrorAction SilentlyContinue) {
@@ -76,7 +82,7 @@ if (-not $uninstaller) { throw 'Desk to Desk uninstaller is missing.' }
 Run-Setup $uninstaller
 if (Test-Path (Join-Path $payload 'drive_link.py')) { throw 'Uninstall left the active launcher installed.' }
 if (Test-Path $menu) { throw 'Uninstall left the Desk to Desk shortcut installed.' }
-if (Get-ItemPropertyValue -Path $startupKey -Name $startupName -ErrorAction SilentlyContinue) {
+if (Get-StartupCommand) {
     throw 'Uninstall left the Desk to Desk startup entry installed.'
 }
 foreach ($file in @((Join-Path $settings 'installer-test.txt'), (Join-Path $legacy 'legacy-install.txt'))) {
