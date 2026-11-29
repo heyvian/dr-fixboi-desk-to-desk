@@ -25,7 +25,7 @@ parser.add_argument("syncthing", type=Path)
 args = parser.parse_args()
 
 with tempfile.TemporaryDirectory() as directory:
-    root = Path(directory)
+    root = Path(directory).resolve()
     executable = args.syncthing.resolve()
     left, right = (Engine(root / name, executable) for name in ["left", "right"])
     try:

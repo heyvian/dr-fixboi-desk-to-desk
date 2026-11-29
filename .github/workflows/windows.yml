@@ -2,6 +2,8 @@ name: Windows test build
 
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -29,7 +31,35 @@ jobs:
       - name: Test two isolated Windows sync peers
         shell: pwsh
         run: python tests/sync_integration.py "./check/Dr. FixBoi VIAN/syncthing.exe"
+      - name: Write the release checksum
+        shell: pwsh
+        run: |
+          Set-Location dist
+          $hash = (Get-FileHash VIAN-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  VIAN-Windows-x64.zip" | Set-Content -Encoding ascii VIAN-Windows-x64.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: VIAN-Windows-x64
-          path: dist/VIAN-Windows-x64.zip
+          path: |
+            dist/VIAN-Windows-x64.zip
+            dist/VIAN-Windows-x64.sha256
+          if-no-files-found: error
+
+  publish-preview:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: windows-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VIAN-Windows-x64
+      - name: Publish the Windows preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check VIAN-Windows-x64.sha256
+          gh release create "$GITHUB_REF_NAME" VIAN-Windows-x64.zip VIAN-Windows-x64.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-from-tag --prerelease \
+            --title "VIAN $GITHUB_REF_NAME Windows preview"
