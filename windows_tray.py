@@ -1,5 +1,6 @@
 """Windows notification area icon and single-instance activation."""
 
+from collections import deque
 import ctypes as c
 from ctypes import wintypes as w
 
@@ -84,6 +85,8 @@ class Tray:
         self.proc = WindowProc(self.handle_message)
         self.handle = self.icon = None
         self.visible = False
+        self.actions = deque()
+        self.timer = None
         definition = WindowClass(proc=self.proc, instance=self.instance, class_name=WINDOW_CLASS)
         if not register_class(c.byref(definition)):
             raise c.WinError(c.get_last_error())
@@ -95,6 +98,7 @@ class Tray:
             self.data = NotifyIcon(size=c.sizeof(NotifyIcon), window=self.handle, id=1, flags=0x07,
                                    message=TRAY_EVENT, icon=self.icon, tip="Desk to Desk")
             self.show()
+            self.timer = self.window.after(75, self.dispatch)
         except BaseException:
             self.close()
             raise
@@ -108,21 +112,30 @@ class Tray:
         return self.visible
 
     def handle_message(self, handle, message, wp, lp):
+        # Tcl can dispatch this window procedure while it is already inside Tk.
         if message == RESTORE:
-            self.window.after_idle(self.open_window)
+            self.actions.append(self.open_window)
         elif message == TASKBAR_CREATED:
-            self.visible = False
-            if not self.show():
-                self.window.after_idle(self.icon_lost)
+            self.actions.append(self.restore_icon)
         elif message == TRAY_EVENT:
             event = lp & 0xFFFF
             if event in (0x0203, 0x0400, 0x0401):  # double-click, NIN_SELECT, NIN_KEYSELECT
-                self.window.after_idle(self.open_window)
+                self.actions.append(self.open_window)
             elif event in (0x007B, 0x0205):  # WM_CONTEXTMENU, legacy WM_RBUTTONUP
-                self.window.after_idle(self.menu)
+                self.actions.append(self.menu)
         else:
             return default_proc(handle, message, wp, lp)
         return 0
+
+    def dispatch(self):
+        self.timer = self.window.after(75, self.dispatch)
+        while self.actions and self.handle:
+            self.actions.popleft()()
+
+    def restore_icon(self):
+        self.visible = False
+        if not self.show():
+            self.icon_lost()
 
     def menu(self):
         menu = create_menu()
@@ -144,6 +157,9 @@ class Tray:
             self.exit_app()
 
     def close(self):
+        if self.timer is not None:
+            self.window.after_cancel(self.timer)
+            self.timer = None
         if self.visible:
             notify(2, c.byref(self.data))  # NIM_DELETE
             self.visible = False
@@ -153,4 +169,6 @@ class Tray:
         if self.icon:
             destroy_icon(self.icon)
             self.icon = None
-        unregister_class(WINDOW_CLASS, self.instance)
+        if self.instance:
+            unregister_class(WINDOW_CLASS, self.instance)
+            self.instance = None

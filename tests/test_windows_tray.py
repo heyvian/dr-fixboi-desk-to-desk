@@ -27,11 +27,16 @@ class TrayTests(unittest.TestCase):
             app = drive_link.Vian(root, start_hidden=True)
             self.addCleanup(app.tray.close)
             self.addCleanup(lambda: app.exit() if not app.stopping.is_set() else None)
+
+            def dispatch_tray_event():
+                root.after(250, root.quit)
+                root.mainloop()
+
             self.assertTrue(app.tray.icon)
             root.update()
             self.assertEqual(root.state(), "withdrawn")
             self.assertTrue(native.activate_existing())
-            root.update()
+            dispatch_tray_event()
             self.assertEqual(root.state(), "normal")
 
             root.iconify()
@@ -46,17 +51,16 @@ class TrayTests(unittest.TestCase):
             root.update()
             self.assertEqual(root.state(), "withdrawn")
             self.assertTrue(native.post_message(app.tray.handle, native.TRAY_EVENT, 0, 0x0203))
-            root.update()
+            dispatch_tray_event()
             self.assertEqual(root.state(), "normal")
             app.close_window()
             self.assertEqual(root.state(), "withdrawn")
 
             self.assertTrue(native.post_message(app.tray.handle, native.TASKBAR_CREATED, 0, 0))
-            root.update()
+            dispatch_tray_event()
             self.assertEqual([call.args[0] for call in notify.call_args_list], [0, 4, 0, 4])
             with patch.object(native, "track_menu", return_value=2):
                 app.tray.menu()
             self.assertTrue(app.stopping.is_set())
-            app.tray.close()
             self.assertEqual(notify.call_args.args[0], 2)
             self.assertFalse(native.activate_existing())

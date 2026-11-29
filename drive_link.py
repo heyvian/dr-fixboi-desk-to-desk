@@ -1115,6 +1115,8 @@ class Vian:
                                 parent=self.window)
             return
         self.stopping.set()
+        if self.tray:
+            self.tray.close()
         self.window.destroy()
 
 
