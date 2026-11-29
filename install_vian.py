@@ -19,6 +19,7 @@ $item.TargetPath = $Launcher
 $item.Arguments = '"' + $Application + '"'
 $item.WorkingDirectory = $Folder
 $item.Description = 'Dr. FixBoi Desk to Desk'
+$item.IconLocation = (Join-Path $Folder 'desk-to-desk.ico') + ',0'
 $item.Save()
 """
 

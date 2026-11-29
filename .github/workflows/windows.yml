@@ -33,7 +33,7 @@ jobs:
         run: |
           Expand-Archive dist/Desk-to-Desk-Windows-x64.zip -DestinationPath check
           Set-Location 'check/Dr. FixBoi Desk to Desk'
-          & ./python/python.exe -c 'import tkinter; root = tkinter.Tk(); root.destroy(); import drive_link'
+          & ./python/python.exe -c 'import tkinter; root = tkinter.Tk(); root.iconbitmap("desk-to-desk.ico"); root.destroy(); import drive_link'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./syncthing.exe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

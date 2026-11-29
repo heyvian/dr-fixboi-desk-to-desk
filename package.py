@@ -49,6 +49,7 @@ def build(downloads, output):
                      "remote_desktop.py", "windows_setup.py", "file_copy.py", "ConfigureRustDesk.ps1",
                      "Install Desk to Desk.cmd", "install_vian.py", "updates.py"]:
             shutil.copyfile(SOURCE / name, application / name)
+        shutil.copyfile(SOURCE / "assets" / "desk-to-desk.ico", application / "desk-to-desk.ico")
         for filename in ("Launch.cmd", "Install Desk to Desk.cmd"):
             launcher = application / filename
             launcher.write_bytes(launcher.read_text().replace("\n", "\r\n").encode("ascii"))

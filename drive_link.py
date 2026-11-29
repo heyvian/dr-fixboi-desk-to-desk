@@ -91,6 +91,11 @@ class Vian:
 
     def build(self):
         self.window.title(PRODUCT)
+        icon = Path(__file__).with_name("desk-to-desk.ico")
+        if not icon.is_file():
+            icon = icon.parent / "assets" / icon.name
+        if icon.is_file():
+            self.window.iconbitmap(default=str(icon))
         self.window.geometry("1100x710")
         self.window.minsize(840, 620)
         self.window.configure(background=PAPER)
@@ -990,6 +995,7 @@ class Vian:
 
 
 if __name__ == "__main__":
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DrFixBoi.DeskToDesk")
     application = tk.Tk()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW.restype = ctypes.c_void_p

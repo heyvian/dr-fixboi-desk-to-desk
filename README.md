@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.2/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.2/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.2)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.3/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.3/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.3)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 

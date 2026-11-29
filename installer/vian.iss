@@ -24,11 +24,12 @@ AppMutex=Local\DrFixBoiDriveLink
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 OutputBaseFilename=Desk-to-Desk-Windows-x64-Setup
+SetupIconFile={#VianPayload}\desk-to-desk.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName=Desk to Desk
-UninstallDisplayIcon={#PayloadDir}\python\pythonw.exe
+UninstallDisplayIcon={#PayloadDir}\desk-to-desk.ico
 VersionInfoVersion={#VianVersion}
 VersionInfoDescription=Desk to Desk Windows Setup
 RestartApplications=no
@@ -37,7 +38,7 @@ RestartApplications=no
 Source: "{#VianPayload}\*"; DestDir: "{#PayloadDir}"; Excludes: "Install Desk to Desk.cmd,install_vian.py,Launch.cmd,__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Desk to Desk"; Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"
+Name: "{userprograms}\Desk to Desk"; Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"; IconFilename: "{#PayloadDir}\desk-to-desk.ico"; AppUserModelID: "DrFixBoi.DeskToDesk"
 
 [Run]
 Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"; Description: "Launch Desk to Desk"; Flags: nowait postinstall skipifsilent

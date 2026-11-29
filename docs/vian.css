@@ -26,9 +26,9 @@ a:focus-visible, summary:focus-visible { outline: 3px solid #ac69e8; outline-off
 nav { display: flex; flex-wrap: wrap; gap: .45rem 1.45rem; }
 nav a { font-size: .94rem; text-decoration: none; }
 nav a:hover { text-decoration: underline; }
-.signature { display: inline-flex; align-items: baseline; color: var(--strong); gap: .55rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.signature { display: inline-flex; align-items: center; color: var(--strong); gap: .55rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
 .signature sup { margin-left: -.45rem; }
-.mark { color: var(--orange); font-size: 1.2rem; }
+.mark { display: block; flex: none; }
 .hero { display: grid; align-items: center; grid-template-columns: 1fr minmax(0, 1.07fr); gap: clamp(2rem, 6vw, 6rem); padding-block: clamp(3.2rem, 7vw, 6.7rem); }
 .eyebrow, .metadata, .operation-name, .diagram-header, .connection, .station span { font-family: "Cascadia Mono", Consolas, monospace; }
 .eyebrow { color: var(--lavender); font-size: .94rem; margin: 0; }
