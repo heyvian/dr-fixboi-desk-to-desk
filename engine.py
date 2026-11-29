@@ -1,5 +1,6 @@
 """Local Syncthing control plane. File traffic goes straight between Syncthing peers."""
 
+from http.client import RemoteDisconnected
 import json
 import os
 from pathlib import Path
@@ -108,13 +109,19 @@ class Engine:
             if isinstance(error.reason, ConnectionRefusedError):
                 return
             raise
-        for _ in range(50):
+        deadline = time.monotonic() + 18
+        while time.monotonic() < deadline:
+            if self.process is not None and self.process.poll() is not None:
+                return
             try:
                 self.call("system/ping")
             except URLError as error:
                 if isinstance(error.reason, ConnectionRefusedError):
                     return
-                raise
+                if not isinstance(error.reason, TimeoutError):
+                    raise
+            except (TimeoutError, ConnectionResetError, RemoteDisconnected):
+                pass  # The HTTP listener can close while Syncthing finishes shutting down.
             time.sleep(.2)
         raise OSError("The Desk to Desk sync engine did not stop.")
 
