@@ -1,9 +1,13 @@
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -11,6 +15,7 @@ from engine import Engine
 from file_copy import copy_into, snapshot
 from mirror import Mirror, drive_identity, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc
+import sync_pairing
 
 def until(check):
     for _ in range(150):
@@ -33,10 +38,35 @@ with tempfile.TemporaryDirectory() as directory:
         right_id = right.start(isolated=True)
         def address(engine):
             return ET.parse(engine.home / "config.xml").findtext("options/listenAddress")
-        left.pair(right_id, "Home", [address(right)])
-        right.pair(left_id, "Laptop", [address(left)])
+        with socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            port = reserved.getsockname()[1]
+        ready = threading.Event()
+        done = threading.Event()
+        deadline = time.monotonic() + 12
+
+        def permit(*_):
+            ready.set()
+            done.wait(12)
+
+        with patch.object(sync_pairing, "PAIR_PORT", port), ThreadPoolExecutor(max_workers=1) as pool:
+            listener = pool.submit(
+                sync_pairing.wait_for_peer, "127.0.0.1", "127.0.0.1", right_id,
+                lambda device_id: right.pair(device_id, "Laptop", [address(left)]), permit, done, deadline,
+            )
+            try:
+                assert ready.wait(5)
+                assert sync_pairing.connect_to_peer(
+                    "127.0.0.1", "127.0.0.1", left_id,
+                    lambda device_id: left.pair(device_id, "Home", [address(right)]), done, deadline,
+                )
+                assert listener.result(timeout=5)
+            finally:
+                done.set()
+        left.pair(right_id, "Ignore this new name", exist_ok=True)
+        assert left.call(f"config/devices/{right_id}")["name"] == "Home"
         until(lambda: left.call("system/connections")["connections"].get(right_id, {}).get("connected"))
-        print("paired", flush=True)
+        print("paired by exchanging IDs over TCP and kept existing peer settings", flush=True)
         file_name = "Model [new].3dm"
         label = encode_label("Laptop", "Projects (E)", ["Studio", file_name], True)
         source = root / "source"

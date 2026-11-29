@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.6/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.6/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.6)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.7/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.7/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.7)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -39,7 +39,7 @@ Use **Recovery** to start Tailscale and RustDesk remotely while the home PC is o
 
 ## Copy or sync project files
 
-Use **Computers & sync** on each PC to copy its sync Device ID and add it on the other PC under **Pair a computer…**. The sync engine authenticates these IDs separately from the Tailscale connection. Pairing lets the computers exchange invitations. Each recipient must explicitly accept an invitation.
+On both PCs, open **Computers & sync → Pair a computer…**, choose the other PC on Tailscale, and select **Pair**. Approve the Windows prompt on the PC that receives the connection. Desk to Desk temporarily allows TCP 22278 from the selected Tailscale IP and exchanges sync Device IDs automatically. If you use an older Desk to Desk or pair without Tailscale, **Copy my device ID** and **Pair with ID…** are available. Each recipient still has to accept a file or folder invitation.
 
 - **Sync selected file or folder** keeps both copies current. Pick the item in **Browse drives**, choose the PCs, and accept the invitation on each destination. The suggested destination preserves the source PC name, drive label, and folder hierarchy. Choose your own parent folder when accepting if you prefer to store it on another local or portable drive.
 - **Copy once to PC** sends a snapshot of the selection. You can work from the copy as soon as the destination has it. Subsequent edits on either PC stay with that copy. Use **Stop sync / Finish copy…** to remove the completed transfer from Desk to Desk. Finishing on the sending PC removes its temporary snapshot while keeping the source file and the copies already received.

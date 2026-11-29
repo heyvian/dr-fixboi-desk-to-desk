@@ -23,6 +23,7 @@ from mirror import Mirror, drive_identity, find_original, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc, volume_name
 from recovery_ui import RecoveryPane
 import remote_desktop
+import sync_pairing
 import updates
 import windows_setup
 
@@ -64,6 +65,8 @@ class Vian:
         self.folder = None
         self.paths = {}
         self.peers = {}
+        self.pair_cancel = None
+        self.pair_status = tk.StringVar()
         self.shares = {}
         self.offers = {}
         self.file_status = {}
@@ -188,9 +191,12 @@ class Vian:
 
         peers_bar = ttk.Frame(sync)
         peers_bar.pack(fill="x", pady=(0, 6))
-        ttk.Button(peers_bar, text="Copy my device ID", command=self.copy_id).pack(side="left")
-        ttk.Button(peers_bar, text="Pair a computer…", command=self.pair).pack(side="left", padx=6)
+        self.pair_button = ttk.Button(peers_bar, text="Pair a computer…", command=self.pair)
+        self.pair_button.pack(side="left")
+        ttk.Button(peers_bar, text="Pair with ID…", command=self.pair_with_id).pack(side="left", padx=6)
+        ttk.Button(peers_bar, text="Copy my device ID", command=self.copy_id).pack(side="left", padx=(0, 6))
         ttk.Button(peers_bar, text="Remove selected computer…", command=self.remove_peer).pack(side="left")
+        ttk.Label(sync, textvariable=self.pair_status, wraplength=720).pack(anchor="w")
         self.peer_table = self.table(sync, ("Paired computer", "Connection"), (400, 200), height=3, expand=False)
         ttk.Label(sync, text="Sync folders and invitations", font=("Segoe UI Semibold", 11),
                   padding=(0, 9, 0, 4)).pack(anchor="w")
@@ -389,7 +395,8 @@ class Vian:
             if error:
                 self.update_status.set(f"Couldn’t download the update · {error}")
                 return
-            if self.file_operation or self.recovery_pane.busy or self.install_button.instate(["disabled"]):
+            if (self.file_operation or self.recovery_pane.busy or self.pair_cancel is not None
+                    or self.install_button.instate(["disabled"])):
                 self.update_status.set("Update downloaded. Finish the active setup or file operation, then check again.")
                 return
             self.pending_installer = installer
@@ -778,15 +785,90 @@ class Vian:
         if self.device_id:
             self.window.clipboard_clear()
             self.window.clipboard_append(self.device_id)
-            self.status.set("Device ID copied · paste it into Pair a computer on the other PC")
+            self.pair_status.set("Device ID copied · paste it into Pair with ID on the other PC")
 
     def pair(self):
+        if self.pair_cancel is not None:
+            self.pair_cancel.set()
+            self.pair_status.set("Cancelling pairing…")
+            return
+        if not self.device_id:
+            self.pair_status.set("Wait for the sync engine to start, then try again.")
+            return
+        cancelled = self.pair_cancel = threading.Event()
+        self.pair_button.configure(text="Cancel pairing")
+        self.pair_status.set("Finding computers on Tailscale…")
+
+        def finish(message=""):
+            self.pair_cancel = None
+            self.pair_button.configure(text="Pair a computer…")
+            self.pair_status.set(message)
+
+        def discovered(result, error):
+            if cancelled.is_set() or error:
+                finish("Pairing cancelled." if cancelled.is_set() else error)
+                return
+            local, peers = result
+            selected = self.choose_pair_target(peers)
+            if not selected:
+                finish()
+                return
+            name = selected.rsplit("  ·  ", 1)[0]
+
+            def permit(local_ip, peer_ip, port):
+                if windows_setup.elevated_script("PairSync.ps1", [local_ip, peer_ip, port, os.getpid()]):
+                    raise OSError("Windows could not allow pairing on the Tailscale connection.")
+
+            def exchange(report):
+                sync_pairing.pair(
+                    local, peers[selected], self.device_id,
+                    lambda device_id: self.engine.pair(device_id, name, exist_ok=True),
+                    permit, cancelled, report,
+                )
+
+            self.background(exchange, lambda _, error: finish(error or f"Paired with {name}."),
+                            self.pair_status)
+
+        self.background(lambda _: sync_pairing.choices(), discovered)
+
+    def choose_pair_target(self, peers):
+        dialog = tk.Toplevel(self.window)
+        dialog.title("Pair a computer")
+        dialog.transient(self.window)
+        dialog.grab_set()
+        ttk.Label(dialog, text="Select the other PC on Tailscale.", padding=(16, 12, 16, 6)).pack(anchor="w")
+        choice = tk.StringVar(value=next(iter(peers)) if len(peers) == 1 else "")
+        menu = ttk.Combobox(dialog, textvariable=choice, values=list(peers), state="readonly", width=48)
+        menu.pack(fill="x", padx=16)
+        ttk.Label(dialog, wraplength=380, justify="left", padding=16, text=(
+            "On the other PC, open Pair a computer and select this PC too. "
+            "Approve the Windows prompt when it appears on either PC."
+        )).pack(anchor="w")
+        target = None
+
+        def confirm():
+            nonlocal target
+            if choice.get() in peers:
+                target = choice.get()
+                dialog.destroy()
+
+        controls = ttk.Frame(dialog, padding=(16, 0, 16, 12))
+        controls.pack(fill="x")
+        ttk.Button(controls, text="Pair", style="Action.TButton", command=confirm).pack(side="left")
+        ttk.Button(controls, text="Cancel", command=dialog.destroy).pack(side="left", padx=6)
+        dialog.bind("<Return>", lambda _: confirm())
+        dialog.bind("<Escape>", lambda _: dialog.destroy())
+        menu.focus_set()
+        self.window.wait_window(dialog)
+        return target
+
+    def pair_with_id(self):
         if not self.device_id:
             return
-        device_id = simpledialog.askstring("Pair a computer", "Device ID shown on the other PC", parent=self.window)
+        device_id = simpledialog.askstring("Pair with ID", "Device ID shown on the other PC", parent=self.window)
         if not device_id:
             return
-        name = simpledialog.askstring("Pair a computer", "Name for that PC", parent=self.window)
+        name = simpledialog.askstring("Pair with ID", "Name for that PC", parent=self.window)
         if name:
             self.run(lambda: self.engine.pair(device_id, name))
 
@@ -1119,6 +1201,8 @@ class Vian:
                                 parent=self.window)
             return
         self.stopping.set()
+        if self.pair_cancel is not None:
+            self.pair_cancel.set()
         if self.tray:
             self.tray.close()
         self.window.destroy()

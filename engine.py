@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
 PRODUCT = "Dr. FixBoi®’s Desk to Desk"
-VERSION = "0.3.6"
+VERSION = "0.3.7"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
 
@@ -139,11 +139,13 @@ class Engine:
             raise ValueError(f"Syncthing: {error.read(500).decode(errors='replace').strip()}") from error
         return json.loads(payload) if payload and payload.lstrip().startswith((b"{", b"[")) else None
 
-    def pair(self, device_id, name, addresses=None):
+    def pair(self, device_id, name, addresses=None, *, exist_ok=False):
         device_id = device_id.strip().upper()
         if not DEVICE_ID.fullmatch(device_id):
             raise ValueError("Copy the complete sync Device ID from Desk to Desk on the other PC.")
         if any(device["deviceID"] == device_id for device in self.call("config/devices")):
+            if exist_ok:
+                return
             raise ValueError("This device ID is already in your list.")
         device = self.call("config/defaults/device")
         device.update(deviceID=device_id, name=name.strip(), autoAcceptFolders=False,
