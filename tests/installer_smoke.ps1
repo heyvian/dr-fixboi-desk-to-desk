@@ -27,7 +27,11 @@ $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
 if ($shortcut.TargetPath -ne (Join-Path $payload 'python/pythonw.exe').Replace('/', '\')) {
     throw 'Desk to Desk Start menu shortcut did not point at the installed runtime.'
 }
-$icon, $iconIndex = $shortcut.IconLocation -split ',(?=\\s*\\d+\\s*$)', 2
+$iconLocation = $shortcut.IconLocation
+$separator = $iconLocation.LastIndexOf(',')
+if ($separator -lt 0) { throw 'The shortcut did not specify an icon.' }
+$icon = $iconLocation.Substring(0, $separator)
+$iconIndex = $iconLocation.Substring($separator + 1)
 $expectedIcon = (Join-Path $payload 'desk-to-desk.ico').Replace('/', '\')
 if ($icon.Trim().Trim('"') -ne $expectedIcon -or "$iconIndex".Trim() -ne '0') {
     throw 'The Desk to Desk Start menu shortcut did not use the app icon.'
