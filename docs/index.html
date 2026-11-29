@@ -29,10 +29,10 @@
         <h1 id="title">Desk to Desk</h1>
         <p class="intro">Control your home PC, copy project files, and sync your saves between Windows computers.</p>
         <div class="download-actions">
-          <a class="button" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
-          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.2/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
+          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.2/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
         </div>
-        <p class="metadata">v0.3.1 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.1">Release notes</a></p>
+        <p class="metadata">v0.3.2 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.2">Release notes</a></p>
       </div>
 
       <figure class="topology" aria-label="The home PC runs the application. The laptop controls it remotely while Desk to Desk syncs selected files in both directions.">
@@ -70,11 +70,11 @@
           </li>
           <li>
             <h3>Connect with Tailscale</h3>
-            <p>In <strong>Setup</strong>, choose <strong>Install and connect</strong>. Desk to Desk downloads and checks the official Tailscale and RustDesk installers when needed. Approve the Windows prompts and sign into the same Tailscale account on both PCs.</p>
+            <p>In <strong>Setup</strong>, choose <strong>Install and connect</strong>. Desk to Desk downloads and checks the official installers when needed and starts the Tailscale tray app. Approve the Windows prompts and sign into the same Tailscale account on both PCs.</p>
           </li>
           <li>
             <h3>Set up the home PC</h3>
-            <p>Choose <strong>Open RustDesk</strong> and set a permanent password under <strong>Settings → Security</strong>. Return to Desk to Desk, select your laptop, and choose <strong>Configure this PC as host</strong>. Keep the home PC awake while you’re away.</p>
+            <p>Choose <strong>Open RustDesk to set password</strong>. In RustDesk, choose <strong>⋮ → Settings → Security → Set permanent password</strong>. Return to Desk to Desk, select your laptop, and choose <strong>Configure this PC as host</strong>. Desk to Desk starts the RustDesk service if needed and configures access for that laptop. Keep the home PC awake while you’re away.</p>
           </li>
           <li>
             <h3>Start a remote session</h3>
@@ -118,6 +118,10 @@
         <details>
           <summary>Work from a USB drive</summary>
           <p>Choose sync to keep a working copy on the other PC. Live access requires the original drive and its PC to stay online. When reconnecting a USB drive used for folder sync, use its original Windows drive letter.</p>
+        </details>
+        <details>
+          <summary>Retry Tailscale sign-in</summary>
+          <p>After browser sign-in, wait for Setup to show this PC’s Tailscale address. Use <strong>Sign in to Tailscale</strong> to retry, or <strong>Open Tailscale</strong> to check its Windows tray app. If the PC needs approval, approve it in the <a href="https://login.tailscale.com/admin/machines">Tailscale Machines page</a>, then choose <strong>Refresh devices</strong>.</p>
         </details>
         <details>
           <summary>Update or uninstall Desk to Desk</summary>

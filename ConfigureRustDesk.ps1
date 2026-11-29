@@ -35,6 +35,12 @@ function Set-Option([string]$Name, [string]$Value) {
 try {
     $local = Get-NetIPAddress -IPAddress $LocalAddress -AddressFamily IPv4
     if ($local.InterfaceAlias -notlike 'Tailscale*') { throw 'Connect the Tailscale adapter before configuring the host.' }
+    $service = Get-Service -Name 'RustDesk' -ErrorAction SilentlyContinue
+    if (-not $service) { throw 'The RustDesk Windows service is missing. Install RustDesk from Setup first.' }
+    if ($service.Status -ne 'Running') {
+        Start-Service -InputObject $service
+        $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
+    }
     $ruleName = 'DrFixBoi-VIAN-RustDesk'
     if ((Read-Option 'direct-server') -eq 'Y') { Set-Option 'direct-server' 'N' }
     Set-Option 'whitelist' $PeerAddress

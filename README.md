@@ -2,18 +2,24 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.1)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.2/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.2/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.2)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
 ## Install Desk to Desk and connect your computers
 
 1. On both PCs, run **Desk-to-Desk-Windows-x64-Setup.exe**. Setup installs Desk to Desk for your Windows user and adds it to the Start menu and Windows Installed apps. If you use the ZIP, extract the complete archive and run **Launch.cmd** to open it directly or **Install Desk to Desk.cmd** to create a Start menu shortcut.
-2. In **Setup**, choose **Install and connect**. Desk to Desk checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and launches Windows Installer. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen Desk to Desk afterward and choose **Install and connect** again.
-3. On the **home PC**, choose **Open RustDesk** in Setup and set a permanent password in RustDesk under **Settings → Security**. Then select the laptop in Desk to Desk’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. Desk to Desk sets RustDesk to use the permanent password, restricts its IP allowlist to the selected laptop, and enables Direct IP connections on TCP 21118. Keep the home PC awake.
+2. In **Setup**, choose **Install and connect**. Desk to Desk checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and opens the Windows installer. It starts Tailscale on this PC before checking whether you’re connected. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen Desk to Desk afterward and choose **Install and connect** again.
+3. On the **home PC**, choose **Open RustDesk to set password** in Setup. In RustDesk, choose **⋮ → Settings → Security → Set permanent password**. Then select the laptop in Desk to Desk’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. Desk to Desk starts the RustDesk service if needed, sets it to use the permanent password, and enables Direct IP access on TCP 21118 for the selected laptop. Keep the home PC awake.
 4. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while Desk to Desk stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
 
 Desk to Desk lets RustDesk and Tailscale handle your passwords and sign-in. No router port forwarding or separately rented relay is required for this configuration. Open RustDesk’s **Display** settings to turn on **Show displays as individual windows**. If the laptop has an external monitor, you can also enable **Use all my displays for the remote session**. The home PC needs an active second display for two independent remote screens, which can be a virtual display or an HDMI dummy adapter. See [RustDesk’s display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
+
+### If browser sign-in finishes but the PC is missing
+
+Use **Setup → Sign in to Tailscale** to retry on the affected PC without reinstalling either tool. Desk to Desk waits for the local Tailscale connection. **Open Tailscale** starts its Windows tray app so you can check the account or use its **Log in** or **Connect** action.
+
+If Setup reports that the PC needs approval, approve that device in the [Tailscale Machines page](https://login.tailscale.com/admin/machines), then choose **Refresh devices**. If Setup shows a Tailscale IP but zero other devices, check that both PCs joined the same Tailscale network.
 
 ## Update or uninstall Desk to Desk
 

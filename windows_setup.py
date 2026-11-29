@@ -1,14 +1,18 @@
 """Install and initialize the Windows tools managed by Desk to Desk."""
 
 import base64
+import csv
 import ctypes
 from ctypes import wintypes
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from queue import SimpleQueue
 import subprocess
 import tempfile
+import threading
+import time
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 import webbrowser
@@ -120,14 +124,17 @@ def install_tools(update):
 def read_tailnet():
     binary = installed_executable("Tailscale", "tailscale.exe")
     if binary is None:
-        raise ValueError("Use Install and connect in Setup first.")
+        raise ValueError("Tailscale is missing. Choose Install and connect in Setup.")
     result = subprocess.run([str(binary), "status", "--json"], capture_output=True, timeout=8,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     if not result.stdout:
-        raise ValueError("Tailscale couldn’t report its status. Try Install and connect again.")
-    status = json.loads(result.stdout)
-    if not isinstance(status, dict):
-        raise ValueError("Tailscale returned an unexpected status.")
+        raise ValueError("The Tailscale service isn’t responding. Open Tailscale from Setup, then retry.")
+    try:
+        status = json.loads(result.stdout)
+    except ValueError as error:
+        raise ValueError("Tailscale returned an unexpected status. Open Tailscale to check its connection.") from error
+    if not isinstance(status, dict) or not isinstance(status.get("BackendState"), str):
+        raise ValueError("Tailscale returned an unexpected status. Open Tailscale to check its connection.")
     return status
 
 
@@ -142,29 +149,121 @@ def official_login_url(line):
     return None
 
 
+def tailnet_message(status):
+    state = status.get("BackendState")
+    if state == "NeedsMachineAuth":
+        return ("Browser sign-in is complete. This PC is waiting for device approval in Tailscale. "
+                "After it’s approved, choose Refresh devices.")
+    if state == "NeedsLogin":
+        return ("Tailscale hasn’t signed in this PC yet. Choose Sign in to Tailscale, then finish "
+                "connecting this device in the browser.")
+    if state == "Stopped":
+        return "Tailscale is disconnected on this PC. Choose Sign in to Tailscale to reconnect."
+    if state == "Starting":
+        return "Tailscale is starting. If it stays here, open Tailscale to check its connection."
+    return "Tailscale hasn’t connected on this PC. Open Tailscale to check its status."
+
+
+def tailscale_tray_running():
+    session = wintypes.DWORD()
+    if not ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)):
+        return False
+    try:
+        output = subprocess.run(
+            [str(system_binary("tasklist.exe")), "/FI", "IMAGENAME eq tailscale-ipn.exe",
+             "/FI", f"SESSION eq {session.value}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, errors="replace", timeout=5, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(row and row[0].casefold() == "tailscale-ipn.exe"
+               for row in csv.reader(output.stdout.splitlines()))
+
+
+def open_tailscale(*, only_if_closed=False):
+    tray = installed_executable("Tailscale", "tailscale-ipn.exe")
+    if tray is None:
+        raise ValueError("The Tailscale app is missing. Choose Install and connect in Setup.")
+    if not only_if_closed or not tailscale_tray_running():
+        subprocess.Popen([str(tray)], cwd=tray.parent)
+
+
 def connect_tailscale(update):
     binary = installed_executable("Tailscale", "tailscale.exe")
     if binary is None:
-        raise ValueError("Tailscale is missing. Use Install and connect in Setup.")
-    try:
-        connected = read_tailnet().get("BackendState") == "Running"
-    except ValueError:
-        connected = False
-    if not connected:
-        update("Connecting Tailscale · finish sign-in in your browser if prompted")
-        with subprocess.Popen([str(binary), "up", "--timeout=3m"], stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True, errors="replace",
-                              creationflags=subprocess.CREATE_NO_WINDOW) as command:
-            login_opened = False
-            for line in command.stdout:
-                if not login_opened and (url := official_login_url(line)):
-                    login_opened = True
-                    webbrowser.open(url)
-        if command.returncode != 0 or read_tailnet().get("BackendState") != "Running":
-            raise ValueError("Tailscale is still disconnected. Finish sign-in, then retry setup.")
-    if tray := installed_executable("Tailscale", "tailscale-ipn.exe"):
-        subprocess.Popen([str(tray)], cwd=tray.parent)
-    return read_tailnet()
+        raise ValueError("Tailscale is missing. Choose Install and connect in Setup.")
+    open_tailscale(only_if_closed=True)
+    update("Checking the Tailscale connection on this PC…")
+    for attempt in range(4):
+        try:
+            status = read_tailnet()
+            break
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            if attempt == 3:
+                raise
+            time.sleep(1)
+    if status["BackendState"] in {"Running", "NeedsMachineAuth"}:
+        return status
+
+    update("Connecting Tailscale on this PC…")
+    with subprocess.Popen([str(binary), "up", "--timeout=3m"], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace",
+                          creationflags=subprocess.CREATE_NO_WINDOW) as command:
+        try:
+            return wait_for_tailscale(command, status, update)
+        finally:
+            # End only the local CLI waiter. The Windows Tailscale service owns the connection.
+            if command.poll() is None:
+                command.terminate()
+
+
+def wait_for_tailscale(command, status, update):
+    urls = SimpleQueue()
+
+    def read_login_urls():
+        for line in command.stdout:
+            if url := official_login_url(line):
+                urls.put(url)
+
+    threading.Thread(target=read_login_urls, daemon=True).start()
+    deadline = time.monotonic() + 185
+    last_url = None
+    last_progress = None
+    while time.monotonic() < deadline:
+        state = status.get("BackendState")
+        if state in {"Running", "NeedsMachineAuth"}:
+            return status
+
+        url = None
+        while not urls.empty():
+            url = urls.get()
+        if state == "NeedsLogin":
+            url = url or official_login_url(status.get("AuthURL") or "")
+        if url and url != last_url:
+            last_url = url
+            try:
+                browser_opened = webbrowser.open(url)
+            except (OSError, webbrowser.Error):
+                browser_opened = False
+            progress = ("Finish connecting this PC in the browser · waiting for Tailscale"
+                        if browser_opened else "Open Tailscale to finish signing in on this PC")
+        elif state == "Starting":
+            progress = "Waiting for Tailscale to finish starting on this PC…"
+        else:
+            progress = last_progress
+        if progress != last_progress:
+            update(progress)
+            last_progress = progress
+        if command.poll() is not None:
+            # Windows can still be applying the connection after the CLI returns.
+            deadline = min(deadline, time.monotonic() + 6)
+        time.sleep(1)
+        try:
+            status = read_tailnet()
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            # Retain the last meaningful status through a transient service restart.
+            continue
+    return status
 
 
 def start_rustdesk():

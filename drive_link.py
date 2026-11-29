@@ -77,6 +77,7 @@ class Vian:
         self.desktop_status = tk.StringVar()
         self.setup_status = tk.StringVar(value="Install and connect once on each PC.")
         self.setup_peer = tk.StringVar()
+        self.host_status = tk.StringVar()
         self.local_address = tk.StringVar(value="Tailscale address will appear here.")
         self.build()
         self.navigate()
@@ -186,28 +187,33 @@ class Vian:
         self.install_button = ttk.Button(actions, text="Install and connect", style="Action.TButton",
                                          command=self.install_tools)
         self.install_button.pack(side="left")
+        self.signin_button = ttk.Button(actions, text="Sign in to Tailscale", command=self.sign_in_tailscale)
+        self.signin_button.pack(side="left", padx=(6, 0))
+        ttk.Button(actions, text="Open Tailscale", command=self.open_tailscale).pack(side="left", padx=(6, 0))
         self.refresh_button = ttk.Button(actions, text="Refresh devices", command=self.refresh_tailnet)
         self.refresh_button.pack(side="left", padx=6)
-        ttk.Button(actions, text="Open RustDesk", command=lambda: self.run(windows_setup.start_rustdesk)).pack(side="left")
         ttk.Label(parent, textvariable=self.setup_status, wraplength=690).pack(anchor="w")
         local = ttk.Frame(parent)
         local.pack(anchor="w", pady=(6, 18))
         ttk.Label(local, textvariable=self.local_address).pack(side="left")
         ttk.Button(local, text="Copy my address", command=self.copy_local_address).pack(side="left", padx=8)
 
-        ttk.Label(parent, text="Allow remote control on this PC", font=("Segoe UI Semibold", 12)).pack(anchor="w")
+        ttk.Label(parent, text="Set up the home PC as a host", font=("Segoe UI Semibold", 12)).pack(anchor="w")
         ttk.Label(parent, wraplength=690, justify="left", padding=(0, 6), text=(
-            "On the home PC, open RustDesk and set a permanent password in Settings → Security. "
-            "Then select the laptop here. Desk to Desk configures RustDesk to accept connections from that device."
+            "In RustDesk, open ⋮ → Settings → Security → Set permanent password. "
+            "You’ll use that password when you connect from the laptop."
         )).pack(anchor="w")
+        ttk.Button(parent, text="Open RustDesk to set password",
+                   command=lambda: self.run(windows_setup.start_rustdesk)).pack(anchor="w", pady=(0, 8))
+        ttk.Label(parent, text="After setting the password, select your laptop and let Desk to Desk configure the host.",
+                  wraplength=690).pack(anchor="w")
         peer = ttk.Frame(parent)
         peer.pack(anchor="w", pady=(4, 10))
         self.host_peer_menu = ttk.Combobox(peer, textvariable=self.setup_peer, state="readonly", width=36)
         self.host_peer_menu.pack(side="left")
         self.host_button = ttk.Button(peer, text="Configure this PC as host", command=self.configure_host)
         self.host_button.pack(side="left", padx=6)
-        ttk.Label(parent, text="On the laptop, choose the home PC in Remote Desktop. Enter the password in RustDesk.",
-                  wraplength=690).pack(anchor="w")
+        ttk.Label(parent, textvariable=self.host_status, wraplength=690).pack(anchor="w")
 
         options = ttk.Frame(parent)
         options.pack(anchor="w", pady=(22, 2))
@@ -291,7 +297,7 @@ class Vian:
 
     def enable_setup_buttons(self, enabled):
         state = ["!disabled"] if enabled else ["disabled"]
-        for button in (self.install_button, self.refresh_button, self.host_button):
+        for button in (self.install_button, self.signin_button, self.refresh_button, self.host_button):
             button.state(state)
 
     def install_tools(self):
@@ -304,33 +310,52 @@ class Vian:
 
         self.background(install, self.tailnet_finished, self.setup_status)
 
+    def sign_in_tailscale(self):
+        self.enable_setup_buttons(False)
+        self.setup_status.set("Checking Tailscale on this PC…")
+        self.background(windows_setup.connect_tailscale, self.tailnet_finished, self.setup_status)
+
+    def open_tailscale(self):
+        self.run(windows_setup.open_tailscale)
+
     def refresh_tailnet(self):
+        if self.refresh_button.instate(["disabled"]):
+            return
         self.enable_setup_buttons(False)
         self.setup_status.set("Reading Tailscale devices…")
         self.background(lambda _: windows_setup.read_tailnet(), self.tailnet_finished)
 
     def tailnet_finished(self, status, error):
         self.enable_setup_buttons(True)
-        try:
-            if error:
-                raise ValueError(error)
+        self.update_desktop_status()
+        self.tailnet_choices = {}
+        local = ""
+        message = error or windows_setup.tailnet_message(status)
+        if not error and status.get("BackendState") == "Running":
             self.tailnet_choices = remote_desktop.tailnet_peers(status)
             local = next(remote_desktop.tailnet_addresses(status.get("TailscaleIPs")), "")
-        except ValueError as problem:
-            self.setup_status.set(str(problem))
-            return
+            network = status.get("CurrentTailnet") or {}
+            name = network.get("Name") or network.get("MagicDNSSuffix")
+            connection = f"Connected to {name}" if name else "Tailscale connected"
+            if not local:
+                message = connection + " · waiting for a Tailscale IPv4 address"
+            elif not self.tailnet_choices:
+                message = connection + " · no other PCs visible. Check that both PCs joined the same Tailscale network."
+            else:
+                message = f"{connection} · {len(self.tailnet_choices)} other device(s)"
+
         choices = list(self.tailnet_choices)
         self.host_peer_menu.configure(values=choices)
         self.desktop_peer_menu.configure(values=choices)
-        if len(choices) == 1:
-            self.setup_peer.set(choices[0])
-            self.desktop_peer.set(choices[0])
-            if not self.desktop_address.get():
-                self.desktop_address.set(self.tailnet_choices[choices[0]])
+        if self.setup_peer.get() not in self.tailnet_choices:
+            self.setup_peer.set(choices[0] if len(choices) == 1 else "")
+        if self.desktop_peer.get() not in self.tailnet_choices:
+            self.desktop_peer.set(choices[0] if len(choices) == 1 else "")
+        if len(choices) == 1 and not self.desktop_address.get():
+            self.desktop_address.set(self.tailnet_choices[choices[0]])
         self.own_tailnet_address = local
-        self.local_address.set(f"This PC · {local}" if local else "No Tailscale IPv4 address available")
-        self.setup_status.set(f"Tailscale connected · {len(choices)} other device(s)")
-        self.update_desktop_status()
+        self.local_address.set(f"This PC · {local}" if local else "Tailscale address will appear here.")
+        self.setup_status.set(message)
 
     def copy_local_address(self):
         if address := getattr(self, "own_tailnet_address", ""):
@@ -340,7 +365,7 @@ class Vian:
     def configure_host(self):
         peer = self.tailnet_choices.get(self.setup_peer.get())
         if not peer:
-            self.setup_status.set("Select your laptop from the Tailscale device list first.")
+            self.host_status.set("Select your laptop. If it’s missing, connect Tailscale on the laptop and refresh devices.")
             return
         if not messagebox.askyesno(
             "Configure Desk to Desk host",
@@ -365,14 +390,15 @@ class Vian:
                 detail = result.read_text(encoding="utf-8-sig").strip() if result.exists() else ""
                 if code or detail != "OK":
                     raise OSError(detail or "Host setup did not complete. Open RustDesk and check its service.")
-            return f"Host configured · allowed laptop {peer}"
+            return ("Host configured. On your laptop, open Remote Desktop, choose this PC, and enter your "
+                    "RustDesk password when you connect.")
 
         def finish(result, error):
             self.enable_setup_buttons(True)
-            self.setup_status.set(error or result)
+            self.host_status.set(error or result)
 
         self.enable_setup_buttons(False)
-        self.background(configure, finish, self.setup_status)
+        self.background(configure, finish, self.host_status)
 
     def build_desktop(self, parent):
         ttk.Label(parent, text="Connect to your home desktop", font=("Segoe UI Semibold", 15)).pack(anchor="w")
