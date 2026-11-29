@@ -1,0 +1,50 @@
+param([Parameter(Mandatory)][string]$Version)
+$ErrorActionPreference = 'Stop'
+
+function Run-Setup([string]$Executable) {
+    $log = Join-Path $env:RUNNER_TEMP ('VIAN-setup-' + [guid]::NewGuid() + '.log')
+    $process = Start-Process -FilePath $Executable -ArgumentList @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=""$log"""
+    ) -Wait -PassThru
+    if ($process.ExitCode -ne 0) {
+        Get-Content -LiteralPath $log -Tail 75
+        throw "$Executable returned Windows exit code $($process.ExitCode)."
+    }
+}
+
+$installer = (Resolve-Path 'dist/VIAN-Windows-x64-Setup.exe').Path
+$program = Join-Path $env:LOCALAPPDATA 'Programs/VIAN'
+$payload = Join-Path $program "versions/$Version"
+$legacy = Join-Path $program '0.3.0'
+$settings = Join-Path $env:LOCALAPPDATA 'DrFixBoi/DriveLink'
+New-Item -ItemType Directory -Path $settings, $legacy -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $settings 'installer-test.txt') -Value 'keep VIAN settings'
+Set-Content -LiteralPath (Join-Path $legacy 'legacy-install.txt') -Value 'keep old ZIP files'
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'VIAN.lnk'
+
+Run-Setup $installer
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
+if ($shortcut.TargetPath -ne (Join-Path $payload 'python/pythonw.exe').Replace('/', '\')) {
+    throw 'VIAN Start menu shortcut did not point at the installed runtime.'
+}
+if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{C9090600-4124-4DF5-A2B1-944EAFC66C41}_is1')) {
+    throw 'Windows did not register the VIAN uninstaller for this user.'
+}
+Push-Location $payload
+try {
+    & ./python/python.exe -B -c "import drive_link, updates; assert drive_link.VERSION == '$Version'"
+    if ($LASTEXITCODE -ne 0) { throw 'The installed application did not load.' }
+} finally {
+    Pop-Location
+}
+
+Run-Setup $installer
+$uninstaller = (Get-ChildItem -LiteralPath $program -Filter 'unins*.exe' | Select-Object -First 1).FullName
+if (-not $uninstaller) { throw 'VIAN uninstaller is missing.' }
+Run-Setup $uninstaller
+if (Test-Path (Join-Path $payload 'drive_link.py')) { throw 'Uninstall left the active launcher installed.' }
+if (Test-Path $menu) { throw 'Uninstall left the VIAN shortcut installed.' }
+foreach ($file in @((Join-Path $settings 'installer-test.txt'), (Join-Path $legacy 'legacy-install.txt'))) {
+    if (-not (Test-Path $file)) { throw "Uninstall removed data outside the installed payload: $file" }
+}
+Write-Host 'Install, Windows registration, repair, uninstall, and preservation of existing VIAN data passed.'

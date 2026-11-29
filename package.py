@@ -47,7 +47,7 @@ def build(downloads, output):
                 (application / target).write_bytes(archive.read(f"{SYNCTHING_NAME}/{name}"))
         for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py",
                      "remote_desktop.py", "windows_setup.py", "file_copy.py", "ConfigureRustDesk.ps1",
-                     "Install VIAN.cmd", "install_vian.py"]:
+                     "Install VIAN.cmd", "install_vian.py", "updates.py"]:
             shutil.copyfile(SOURCE / name, application / name)
         for filename in ("Launch.cmd", "Install VIAN.cmd"):
             launcher = application / filename

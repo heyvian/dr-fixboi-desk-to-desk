@@ -16,11 +16,12 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
 
-from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT
+from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT, VERSION
 from file_copy import copy_into, next_copy_path, snapshot
 from mirror import Mirror, drive_identity, find_original, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc, volume_name
 import remote_desktop
+import updates
 import windows_setup
 
 
@@ -46,6 +47,9 @@ class Vian:
         self.copy_state = {}
         self.mirror_lock = threading.Lock()
         self.file_operation = False
+        self.update_status = tk.StringVar()
+        self.pending_installer = None
+        self.update_directory = USER_ROOT / "updates"
         self.folder = None
         self.paths = {}
         self.peers = {}
@@ -81,6 +85,7 @@ class Vian:
         self.window.after(100, self.start)
         if windows_setup.installed_executable("Tailscale", "tailscale.exe"):
             self.window.after(200, self.refresh_tailnet)
+        self.window.after(1200, self.check_for_updates)
 
     def build(self):
         self.window.title(PRODUCT)
@@ -204,6 +209,62 @@ class Vian:
         self.host_button.pack(side="left", padx=6)
         ttk.Label(parent, text="On the laptop, choose the home PC in Remote Desktop. Enter the password in RustDesk.",
                   wraplength=690).pack(anchor="w")
+
+        options = ttk.Frame(parent)
+        options.pack(anchor="w", pady=(22, 2))
+        self.update_button = ttk.Button(options, text="Check for updates",
+                                        command=lambda: self.check_for_updates(manual=True))
+        self.update_button.pack(side="left")
+        ttk.Label(options, text=f"VIAN {VERSION}", padding=(8, 0)).pack(side="left")
+        ttk.Label(parent, textvariable=self.update_status, wraplength=690).pack(anchor="w")
+
+    def check_for_updates(self, *, manual=False):
+        if self.update_button.instate(["disabled"]):
+            return
+        self.update_button.state(["disabled"])
+        if manual:
+            self.update_status.set("Checking GitHub Releases…")
+
+        def check(_):
+            updates.remove_finished_downloads(self.update_directory, VERSION)
+            return updates.check(VERSION)
+
+        def finish(update, error):
+            self.update_button.state(["!disabled"])
+            if error:
+                if manual:
+                    self.update_status.set(f"Couldn’t check for updates · {error}")
+                return
+            if update is None:
+                if manual:
+                    self.update_status.set("You’re running the newest available installer version.")
+                return
+            self.update_status.set(f"VIAN {update.version} is available.")
+            if messagebox.askyesno(
+                    "Update VIAN",
+                    f"VIAN {update.version} is available on GitHub. Download it and open Windows Setup?\n\n"
+                    "VIAN will close to let Setup run. Your paired PCs, sync jobs, and files will stay in place.",
+                    parent=self.window):
+                self.download_update(update)
+
+        self.background(check, finish)
+
+    def download_update(self, update):
+        self.update_button.state(["disabled"])
+        self.update_status.set(f"Downloading VIAN {update.version}…")
+
+        def downloaded(installer, error):
+            self.update_button.state(["!disabled"])
+            if error:
+                self.update_status.set(f"Couldn’t download the update · {error}")
+                return
+            if self.file_operation or self.install_button.instate(["disabled"]):
+                self.update_status.set("Update downloaded. Finish the active setup or file operation, then check again.")
+                return
+            self.pending_installer = installer
+            self.exit()
+
+        self.background(lambda _: updates.download(update, self.update_directory), downloaded)
 
     def background(self, action, finished, status=None):
         messages = queue.SimpleQueue()
@@ -907,10 +968,23 @@ if __name__ == "__main__":
     application = tk.Tk()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
     mutex = kernel.CreateMutexW(None, False, "Local\\DrFixBoiDriveLink")
     if not mutex or ctypes.get_last_error() == 183:
+        if mutex:
+            kernel.CloseHandle(mutex)
         application.withdraw()
         messagebox.showinfo("VIAN", "VIAN is already running or could not open its session.")
         sys.exit(1)
-    Vian(application)
-    application.mainloop()
+    try:
+        vian = Vian(application)
+        application.mainloop()
+        if vian.pending_installer:
+            vian.worker.join()
+    finally:
+        kernel.CloseHandle(mutex)
+    if installer := vian.pending_installer:
+        try:
+            subprocess.Popen([str(installer)], cwd=installer.parent)
+        except OSError as error:
+            messagebox.showerror("VIAN Update", f"Couldn’t start the installer. You can open it here:\n{installer}\n\n{error}")

@@ -24,6 +24,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Test the update checker
+        run: python -m unittest discover -s tests -p test_updates.py
       - name: Build the portable ZIP
         run: python package.py
       - name: Smoke test the packaged runtime and sync engine
@@ -38,18 +40,37 @@ jobs:
       - name: Test two isolated Windows sync peers
         shell: pwsh
         run: python tests/sync_integration.py "./check/Dr. FixBoi VIAN/syncthing.exe"
-      - name: Write the release checksum
+      - name: Build the Windows installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path "${env:ProgramFiles(x86)}" 'Inno Setup 6/ISCC.exe'
+          $version = python -c "from engine import VERSION; print(VERSION)"
+          $payload = (Resolve-Path 'check/Dr. FixBoi VIAN').Path
+          $output = (Resolve-Path 'dist').Path
+          if (-not (Test-Path $compiler)) { throw 'Inno Setup compiler was not found on the Windows runner.' }
+          & $compiler "/DVianVersion=$version" "/DVianPayload=$payload" "/O$output" installer/vian.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exercise Windows installation, repair, and uninstall
+        shell: pwsh
+        run: |
+          $version = python -c "from engine import VERSION; print(VERSION)"
+          ./tests/installer_smoke.ps1 -Version $version
+      - name: Write the release checksums
         shell: pwsh
         run: |
           Set-Location dist
-          $hash = (Get-FileHash VIAN-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  VIAN-Windows-x64.zip" | Set-Content -Encoding ascii VIAN-Windows-x64.sha256
+          foreach ($file in @('VIAN-Windows-x64.zip', 'VIAN-Windows-x64-Setup.exe')) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file" | Set-Content -Encoding ascii ([IO.Path]::ChangeExtension($file, '.sha256'))
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: VIAN-Windows-x64
           path: |
             dist/VIAN-Windows-x64.zip
             dist/VIAN-Windows-x64.sha256
+            dist/VIAN-Windows-x64-Setup.exe
+            dist/VIAN-Windows-x64-Setup.sha256
           if-no-files-found: error
 
   publish-preview:
@@ -73,7 +94,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VIAN_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          sha256sum --check VIAN-Windows-x64.sha256
+          sha256sum --check VIAN-Windows-x64.sha256 VIAN-Windows-x64-Setup.sha256
           gh release create "$VIAN_RELEASE_TAG" VIAN-Windows-x64.zip VIAN-Windows-x64.sha256 \
+            VIAN-Windows-x64-Setup.exe VIAN-Windows-x64-Setup.sha256 \
             --verify-tag --notes-from-tag --prerelease \
             --title "VIAN $VIAN_RELEASE_TAG Windows preview"

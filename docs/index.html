@@ -30,10 +30,10 @@
         <p class="expansion">VPN <span>·</span> I/O <span>·</span> API <span>·</span> NAT</p>
         <p class="intro">Control your home PC, copy project files, and sync your saves between Windows computers.</p>
         <div class="download-actions">
-          <a class="button" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.0/VIAN-Windows-x64.zip">Download for Windows</a>
-          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.0">Release notes</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/VIAN-Windows-x64-Setup.exe">Download Windows Setup</a>
+          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/VIAN-Windows-x64.zip">ZIP download</a>
         </div>
-        <p class="metadata">v0.3.0 preview · Windows 10/11 x64 · ZIP</p>
+        <p class="metadata">v0.3.1 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.1">Release notes</a></p>
       </div>
 
       <figure class="topology" aria-label="The home PC runs the application. The laptop controls it remotely while VIAN syncs selected files in both directions.">
@@ -67,7 +67,7 @@
         <ol class="steps">
           <li>
             <h3>Install VIAN on both PCs</h3>
-            <p>Extract the entire ZIP and run <code>Install VIAN.cmd</code>. You can open VIAN from the Windows Start menu afterward.</p>
+            <p>Run <code>VIAN-Windows-x64-Setup.exe</code>. VIAN appears in the Start menu and Windows Installed apps. For the ZIP, extract the entire archive and run <code>Launch.cmd</code>.</p>
           </li>
           <li>
             <h3>Connect with Tailscale</h3>
@@ -121,8 +121,12 @@
           <p>Choose sync to keep a working copy on the other PC. Live access requires the original drive and its PC to stay online. When reconnecting a USB drive used for folder sync, use its original Windows drive letter.</p>
         </details>
         <details>
+          <summary>Update or uninstall VIAN</summary>
+          <p>VIAN checks GitHub Releases at startup, asks before downloading an update, and verifies the setup file before opening it. To check manually, choose <strong>Setup → Check for updates</strong>. You can uninstall VIAN through Windows Apps settings. Your project files and pairing settings stay in place.</p>
+        </details>
+        <details>
           <summary>Check compatibility and preview status</summary>
-          <p>This preview targets Windows 10 and 11 on x64. The ZIP is unsigned. Transfer behavior was tested with two Syncthing peers, and the setup helpers were checked separately. Windows installation, live sharing, and dual-monitor performance still need a real-device test.</p>
+          <p>This preview targets Windows 10 and 11 on x64. Windows Setup is unsigned. Installation, uninstallation, and transfer behavior are checked in Windows builds. Live sharing and dual-monitor performance depend on your PCs and network.</p>
         </details>
       </div>
     </section>
@@ -138,6 +142,7 @@
           <div><dt><a href="https://github.com/tailscale/tailscale">Tailscale</a></dt><dd>Private connections between PCs, built on <a href="https://www.wireguard.com/">WireGuard</a>. VIAN downloads the official Windows installer.</dd></div>
           <div><dt><a href="https://github.com/syncthing/syncthing/tree/v2.1.7">Syncthing</a></dt><dd>Bundled file synchronization, transfers, versioning, and conflict copies.</dd></div>
           <div><dt><a href="https://www.python.org/">Python</a> and <a href="https://www.tcl-lang.org/">Tcl/Tk</a></dt><dd>Application runtime and desktop interface, packaged via <a href="https://github.com/astral-sh/python-build-standalone">Python Build Standalone</a>.</dd></div>
+          <div><dt><a href="https://jrsoftware.org/isinfo.php">Inno Setup</a></dt><dd>Windows setup executable and uninstaller.</dd></div>
           <div><dt><a href="https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview">Windows SMB</a></dt><dd>Native Windows file sharing for mapped drives and live folder access.</dd></div>
         </dl>
       </div>

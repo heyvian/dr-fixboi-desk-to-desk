@@ -4,18 +4,24 @@
 
 VIAN connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download for Windows x64](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.0/VIAN-Windows-x64.zip) · [Install and use VIAN](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.0)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/VIAN-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/VIAN-Windows-x64.zip) · [Install and use VIAN](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.1)
 
-The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The ZIP is unsigned.
+The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
 ## Install VIAN and connect your computers
 
-1. On both PCs, extract the complete Windows x64 ZIP and run **Install VIAN.cmd**. This installs VIAN for your Windows user and adds it to the Start menu. **Launch.cmd** opens the extracted copy directly.
+1. On both PCs, run **VIAN-Windows-x64-Setup.exe**. Setup installs VIAN for your Windows user and adds it to the Start menu and Windows Installed apps. If you use the ZIP, extract the complete archive and run **Launch.cmd** to open it directly or **Install VIAN.cmd** to create a Start menu shortcut.
 2. In **Setup**, choose **Install and connect**. VIAN checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and launches Windows Installer. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen VIAN afterward and choose **Install and connect** again.
 3. On the **home PC**, choose **Open RustDesk** in Setup and set a permanent password in RustDesk under **Settings → Security**. Then select the laptop in VIAN’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. VIAN sets RustDesk to use the permanent password, restricts its IP allowlist to the selected laptop, and enables Direct IP connections on TCP 21118. Keep the home PC awake.
 4. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while VIAN stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
 
 VIAN lets RustDesk and Tailscale handle your passwords and sign-in. No router port forwarding or separately rented relay is required for this configuration. Open RustDesk’s **Display** settings to turn on **Show displays as individual windows**. If the laptop has an external monitor, you can also enable **Use all my displays for the remote session**. The home PC needs an active second display for two independent remote screens, which can be a virtual display or an HDMI dummy adapter. See [RustDesk’s display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
+
+## Update or uninstall VIAN
+
+VIAN checks this repository’s GitHub Releases at startup, including previews. It asks before downloading a newer setup executable, verifies GitHub’s SHA-256 digest, and opens Windows Setup. You can check manually in **Setup → Check for updates**. Settings, paired PCs, and sync jobs stay in your Windows user profile when you switch from the ZIP or install an update.
+
+To uninstall the setup version, open Windows **Settings → Apps → Installed apps** and uninstall **VIAN**. On Windows 10, use **Apps & features**. Setup leaves your files, settings, Tailscale, and RustDesk in place.
 
 ## Copy or sync project files
 
@@ -50,11 +56,12 @@ Both PCs and the source drive must stay online for live access. Share only folde
 | [Syncthing](https://github.com/syncthing/syncthing/tree/v2.1.7) | The bundled engine for encrypted sync, file version history, and conflict copies. Its Mozilla Public License 2.0 is included in the ZIP. |
 | [Python](https://www.python.org/) and [Tcl/Tk](https://www.tcl-lang.org/) | The bundled application runtime and desktop interface. Runtime licenses are included in the ZIP. |
 | [Python Build Standalone](https://github.com/astral-sh/python-build-standalone/releases/tag/20261124) | The portable Windows Python distribution. |
+| [Inno Setup](https://jrsoftware.org/isinfo.php) | Builds the Windows setup executable and uninstaller. |
 | [Windows SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview) | The built-in Windows protocol used for live folder access and mapped drives. |
 
 ## Build and verify
 
-Use Python 3.12 or later and run `python package.py`. The builder verifies the pinned Windows x64 Python and Syncthing runtime archives and produces an unsigned ZIP in `dist`. The installer fetches the official Tailscale and RustDesk releases at setup time. The GitHub Actions workflow builds the ZIP, smoke-tests the Windows runtime, and exercises two isolated Syncthing peers.
+Use Python 3.12 or later and run `python package.py`. The builder verifies the pinned Windows x64 Python and Syncthing runtime archives and produces an unsigned ZIP in `dist`. The installer fetches the official Tailscale and RustDesk releases at setup time. The GitHub Actions workflow builds the ZIP and setup executable, verifies installation and uninstallation, and exercises two isolated Syncthing peers.
 
 For local development on Windows, put `syncthing.exe` beside the Python source and run `python drive_link.py` with a Python installation that includes Tk.
 

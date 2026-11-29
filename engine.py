@@ -7,16 +7,17 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import time
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 import xml.etree.ElementTree as ET
 
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
 PRODUCT = "Dr. FixBoi®’s VIAN"
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
 
@@ -64,12 +65,7 @@ class Engine:
             config.write(updated, encoding="utf-8")
             updated.replace(config_path)
 
-        config = ET.parse(config_path)
-        address = config.findtext("gui/address")
-        if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", address or ""):
-            raise ValueError("The sync engine control address must stay on 127.0.0.1.")
-        self.url = f"http://{address}/rest/"
-        self.key = config.findtext("gui/apikey")
+        self.load_control_settings()
         try:
             return self.call("system/status")["myID"]
         except (OSError, ValueError):
@@ -92,6 +88,35 @@ class Engine:
                     break
                 time.sleep(.2)
         raise ValueError(f"Syncthing could not start. See {self.home / 'launcher.log'}")
+
+    def load_control_settings(self):
+        config = ET.parse(self.home / "config.xml")
+        address = config.findtext("gui/address")
+        if not re.fullmatch(r"127\\.0\\.0\\.1:[0-9]+", address or ""):
+            raise ValueError("The sync engine control address must stay on 127.0.0.1.")
+        self.url = f"http://{address}/rest/"
+        self.key = config.findtext("gui/apikey")
+
+    def stop(self):
+        try:
+            self.load_control_settings()
+        except FileNotFoundError:
+            return
+        try:
+            self.call("system/shutdown", "POST")
+        except URLError as error:
+            if isinstance(error.reason, ConnectionRefusedError):
+                return
+            raise
+        for _ in range(50):
+            try:
+                self.call("system/ping")
+            except URLError as error:
+                if isinstance(error.reason, ConnectionRefusedError):
+                    return
+                raise
+            time.sleep(.2)
+        raise OSError("The VIAN sync engine did not stop.")
 
     def call(self, endpoint, method="GET", data=None, **query):
         request = Request(
@@ -146,3 +171,7 @@ class Engine:
             versioning={"type": "simple", "params": {"keep": "5"}},
         )
         self.call(f"config/folders/{share_id}", "PUT", folder)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--stop"]:
+    Engine().stop()

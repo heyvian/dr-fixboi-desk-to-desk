@@ -144,6 +144,10 @@ with tempfile.TemporaryDirectory() as directory:
         else:
             raise AssertionError("Copy overwrote the destination")
         print("one-time folder copy, independent edits, finishing, and no-clobber local copies passed", flush=True)
+        right.stop()
+        right.process.wait(timeout=10)
+        assert right.home.joinpath("config.xml").is_file()
+        print("installer can stop the sync engine while preserving its configuration", flush=True)
     finally:
         for engine in (left, right):
             if engine.process and engine.process.poll() is None:
