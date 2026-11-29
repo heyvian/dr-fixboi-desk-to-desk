@@ -1,6 +1,6 @@
 # Dr. FixBoi®’s Drive Link
 
-Browse local Windows drives, sync selected Rhino projects between your PCs, and open live Windows shares through Parsec. The home PC can work from its own disk while completed saves travel back to the laptop.
+Connect to your Windows desktop from the Remote Desktop tab, browse drives, and sync selected Rhino projects between your PCs. The home PC works from its own disk while completed saves travel back to the laptop.
 
 ## Try it on two PCs
 
@@ -14,9 +14,21 @@ The window’s close button minimizes the launcher. Keep it running on the sourc
 
 Two-way folder sync propagates renamed and deleted files. Syncthing keeps the five most recent versions of files replaced or deleted by a remote peer in the sync folder’s hidden **.stversions** directory. Single-file sync pauses if the original disappears. It resumes when the original returns. If both copies of a file change before they can be reconciled, the launcher shows a conflict. **Review conflict** opens the folders containing those versions. Choose your preferred version in File Explorer and copy it over the version you want to replace. For a preserved Syncthing conflict file, remove or archive the extra conflict file after you finish reviewing it. Drive Link does not track unsaved edits or detect when a file is merely open in Rhino.
 
-## Live access through Parsec
+## Remote Desktop
 
-Live access opens a writable SMB folder share. The files stay on the source drive and file operations depend on the connection. You can still stream the home PC using Parsec.
+Drive Link launches the free [RustDesk desktop client](https://rustdesk.com/docs/en/client/) to control the existing Windows desktop and its active displays. The stream opens in RustDesk’s window. Drive Link stays open for file access and sync.
+
+1. Install RustDesk and [Tailscale](https://tailscale.com/docs/install/windows) on both PCs. On the home PC, use the installed RustDesk service and keep Windows awake while you are away.
+2. In RustDesk on the home PC, open **Settings → Security**. Set a strong permanent password and use password approval for unattended access. Enable **IP Whitelisting** and enter the laptop’s Tailscale IPv4 address, then enable **Direct IP access**. The default TCP port is **21118**. Restrict host access to the laptop’s Tailscale IP and keep the port off your public router. See the [RustDesk security settings](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#direct-server).
+3. On the laptop, open **Drive Link → Remote Desktop**. Enter the home PC’s Tailscale IPv4 address. If you changed the port, append it, for example **100.65.1.2:21119**. Choose **Connect** and enter your password in RustDesk. Drive Link checks the address against the local Tailscale peer list and saves the last address, while RustDesk handles authentication.
+4. To view multiple monitors, turn on **Show displays as individual windows** in RustDesk’s **Display** settings and use its monitor menu. On a laptop with an external display, try **Use all my displays for the remote session**. See [RustDesk display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
+5. Start with one screen and see how Rhino feels. Try hardware codec support in RustDesk’s **General** settings on both machines if available, then add the second display. Actual latency and frame rate depend on the GPUs, display resolutions, and whether Tailscale establishes a direct or relayed path.
+
+If RustDesk cannot connect, run **Test-NetConnection 100.65.1.2 -Port 21118** from the laptop, substituting the home PC’s address and port. If it fails, check RustDesk’s Direct IP setting, Windows Firewall, and your tailnet access rules. If the connection works but the second monitor window stalls when launched from Drive Link, connect to the same Tailscale address from RustDesk’s own main window to isolate launcher-specific behavior.
+
+## Live file access
+
+Live access opens a writable SMB folder share. The files stay on the source drive and file operations depend on the connection. You can use the share from Rhino while streaming the home PC through the Remote Desktop tab.
 
 1. Connect both PCs to your Tailscale network. On the PC holding the files, pick a project folder and have the name of a specific Windows account that can read and write it. Use a regular password for Windows network authentication.
 2. On the source PC, select the folder in **Browse drives** and choose **Make folder accessible…**. Enter a share name, the Windows account, and the destination’s Tailscale IPv4. Approve the Windows administrator prompt. The PowerShell window prints the share address. If you prefer to run the helper manually, open Windows PowerShell as administrator and use your own values:

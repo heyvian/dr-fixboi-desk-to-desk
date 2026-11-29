@@ -45,7 +45,8 @@ def build(downloads, output):
             for name in ["syncthing.exe", "LICENSE.txt"]:
                 target = "Syncthing-LICENSE.txt" if name == "LICENSE.txt" else name
                 (application / target).write_bytes(archive.read(f"{SYNCTHING_NAME}/{name}"))
-        for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py"]:
+        for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py",
+                     "remote_desktop.py"]:
             shutil.copyfile(SOURCE / name, application / name)
         launch = application / "Launch.cmd"
         launch.write_bytes(launch.read_text().replace("\n", "\r\n").encode("ascii"))

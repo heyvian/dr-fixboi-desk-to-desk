@@ -11,12 +11,14 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
+import webbrowser
 
 from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT
 from mirror import Mirror, drive_identity, find_original, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc, volume_name
+import remote_desktop
 
 
 PURPLE = "#241139"
@@ -52,6 +54,14 @@ class DriveLink:
         self.status = tk.StringVar(value="Starting the sync engine…")
         self.path_status = tk.StringVar(value="")
         self.conflict_status = tk.StringVar(value="")
+        self.desktop_profile_path = USER_ROOT / "remote-desktop.json"
+        try:
+            profile = json.loads(self.desktop_profile_path.read_text(encoding="utf-8"))
+            self.desktop_profile = profile if isinstance(profile, dict) else {}
+        except (OSError, ValueError):
+            self.desktop_profile = {}
+        self.desktop_address = tk.StringVar(value=self.desktop_profile.get("address", ""))
+        self.desktop_status = tk.StringVar()
         self.build()
         self.navigate()
         self.worker = threading.Thread(target=self.monitor, daemon=True)
@@ -87,6 +97,9 @@ class DriveLink:
         tabs.add(browse, text="Browse drives")
         tabs.add(sync, text="Computers & sync")
         tabs.add(live, text="Live access")
+        desktop = ttk.Frame(tabs, padding=18)
+        tabs.add(desktop, text="Remote Desktop")
+        self.build_desktop(desktop)
 
         navigation = ttk.Frame(browse)
         navigation.pack(fill="x", pady=(0, 10))
@@ -134,6 +147,92 @@ class DriveLink:
                    command=self.open_live).pack(anchor="w", pady=10)
         ttk.Label(live, text="To give Rhino a drive letter, use File Explorer → This PC → Map network drive.",
                   wraplength=675).pack(anchor="w")
+
+    def build_desktop(self, parent):
+        ttk.Label(parent, text="Connect to your home desktop", font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        ttk.Label(parent, text="RustDesk streams your existing Windows desktop over Tailscale.",
+                  wraplength=680, padding=(0, 8)).pack(anchor="w")
+        ttk.Label(parent, text="Home PC Tailscale IPv4 address").pack(anchor="w", pady=(8, 4))
+        address = ttk.Entry(parent, textvariable=self.desktop_address, width=38)
+        address.pack(anchor="w")
+        address.bind("<Return>", lambda _: self.connect_desktop())
+
+        buttons = ttk.Frame(parent)
+        buttons.pack(anchor="w", pady=10)
+        self.desktop_connect = ttk.Button(buttons, text="Connect", style="Action.TButton", command=self.connect_desktop)
+        self.desktop_connect.pack(side="left")
+        ttk.Button(buttons, text="Select RustDesk…", command=self.select_rustdesk).pack(side="left", padx=8)
+        ttk.Button(buttons, text="Get RustDesk", command=lambda: webbrowser.open(
+            remote_desktop.RUSTDESK_DOWNLOAD)).pack(side="left")
+        self.update_desktop_status()
+        ttk.Label(parent, textvariable=self.desktop_status, wraplength=675).pack(anchor="w", pady=(0, 16))
+
+        ttk.Label(parent, text="On the home PC", font=("Segoe UI Semibold", 11)).pack(anchor="w")
+        ttk.Label(parent, wraplength=680, justify="left", padding=(0, 4), text=(
+            "Install RustDesk, enable Direct IP access, and set a permanent password. "
+            "Under IP Whitelisting, enter the laptop’s Tailscale IPv4. Leave both PCs connected to Tailscale."
+        )).pack(anchor="w", pady=(0, 12))
+        ttk.Label(parent, text="Multiple monitors", font=("Segoe UI Semibold", 11)).pack(anchor="w")
+        ttk.Label(parent, wraplength=680, justify="left", padding=(0, 4), text=(
+            "Use RustDesk’s monitor menu to switch home displays or open them in separate windows. "
+            "Enable Show displays as individual windows in RustDesk’s Display settings."
+        )).pack(anchor="w")
+
+    def rustdesk_path(self):
+        if configured := self.desktop_profile.get("executable"):
+            path = Path(configured)
+            if path.is_absolute() and path.is_file():
+                return path
+        return remote_desktop.installed_executable("RustDesk", "rustdesk.exe")
+
+    def update_desktop_status(self):
+        binary = self.rustdesk_path()
+        self.desktop_status.set(f"RustDesk found at {binary}" if binary else "Install RustDesk or select its executable.")
+
+    def save_desktop_profile(self):
+        self.desktop_profile_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.desktop_profile_path.with_suffix(".new")
+        temporary.write_text(json.dumps(self.desktop_profile), encoding="utf-8")
+        temporary.replace(self.desktop_profile_path)
+
+    def select_rustdesk(self):
+        path = filedialog.askopenfilename(parent=self.window, title="Select the official RustDesk executable",
+                                          filetypes=[("Windows executable", "*.exe")])
+        if path:
+            self.desktop_profile["executable"] = path
+            self.run(self.save_desktop_profile)
+            self.update_desktop_status()
+
+    def connect_desktop(self):
+        if self.desktop_connect.instate(["disabled"]):
+            return
+        executable, target = self.rustdesk_path(), self.desktop_address.get()
+        result = queue.SimpleQueue()
+        self.desktop_connect.state(["disabled"])
+        self.desktop_status.set("Checking Tailscale and opening RustDesk…")
+
+        def open_session():
+            try:
+                result.put((remote_desktop.connect(executable, target), None))
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                result.put((None, str(error)))
+
+        def finish():
+            try:
+                address, error = result.get_nowait()
+            except queue.Empty:
+                self.window.after(100, finish)
+                return
+            self.desktop_connect.state(["!disabled"])
+            if error:
+                self.desktop_status.set(error)
+                return
+            self.desktop_profile["address"] = address
+            self.run(self.save_desktop_profile)
+            self.desktop_status.set("RustDesk opened. Complete authentication in its session window.")
+
+        threading.Thread(target=open_session, daemon=True).start()
+        self.window.after(100, finish)
 
     def table(self, parent, columns, widths, height=14, expand=True):
         container = ttk.Frame(parent)
