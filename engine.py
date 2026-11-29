@@ -92,7 +92,7 @@ class Engine:
     def load_control_settings(self):
         config = ET.parse(self.home / "config.xml")
         address = config.findtext("gui/address")
-        if not re.fullmatch(r"127\\.0\\.0\\.1:[0-9]+", address or ""):
+        if not re.fullmatch(r"127\.0\.0\.1:[0-9]+", address or ""):
             raise ValueError("The sync engine control address must stay on 127.0.0.1.")
         self.url = f"http://{address}/rest/"
         self.key = config.findtext("gui/apikey")
