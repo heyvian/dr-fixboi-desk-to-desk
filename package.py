@@ -1,0 +1,63 @@
+"""Build the portable Windows x64 ZIP using pinned upstream releases."""
+
+import hashlib
+from pathlib import Path
+import shutil
+import tarfile
+import tempfile
+from urllib.request import urlretrieve
+from zipfile import ZipFile
+
+from engine import ENGINE_VERSION
+
+PYTHON_URL = (
+    "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/"
+    "cpython-3.13.18%2B20261124-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+)
+PYTHON_SHA256 = "a455077dd29dd8637b3ab6d745fc0a210d3504a0dd6bd31195ce1e11a81ec9ae"
+SYNCTHING_NAME = f"syncthing-windows-amd64-v{ENGINE_VERSION}"
+SYNCTHING_URL = f"https://github.com/syncthing/syncthing/releases/download/v{ENGINE_VERSION}/{SYNCTHING_NAME}.zip"
+SYNCTHING_SHA256 = "3ce7da770f546a8d02b65b2e7ee31f2a3b8b7c3f990ede045590cca4172ecfe1"
+SOURCE = Path(__file__).resolve().parent
+
+
+def download(url, digest, path):
+    if not path.exists():
+        urlretrieve(url, path)
+    with path.open("rb") as archive:
+        if hashlib.file_digest(archive, "sha256").hexdigest() != digest:
+            raise ValueError(f"Checksum mismatch for {path.name}")
+    return path
+
+
+def build(downloads, output):
+    downloads.mkdir(parents=True, exist_ok=True)
+    python = download(PYTHON_URL, PYTHON_SHA256, downloads / "python.tar.gz")
+    syncthing = download(SYNCTHING_URL, SYNCTHING_SHA256, downloads / "syncthing.zip")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temporary:
+        application = Path(temporary) / "Dr. FixBoi Drive Link"
+        application.mkdir()
+        with tarfile.open(python) as archive:
+            archive.extractall(application, filter="data")
+        shutil.rmtree(application / "python" / "Lib" / "site-packages", ignore_errors=True)
+        with ZipFile(syncthing) as archive:
+            for name in ["syncthing.exe", "LICENSE.txt"]:
+                target = "Syncthing-LICENSE.txt" if name == "LICENSE.txt" else name
+                (application / target).write_bytes(archive.read(f"{SYNCTHING_NAME}/{name}"))
+        for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py"]:
+            shutil.copyfile(SOURCE / name, application / name)
+        launch = application / "Launch.cmd"
+        launch.write_bytes(launch.read_text().replace("\n", "\r\n").encode("ascii"))
+        archive_name = shutil.make_archive(str(output.with_suffix("")), "zip", application.parent, application.name)
+        print(archive_name)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--downloads", type=Path, default=SOURCE / ".downloads")
+    parser.add_argument("--output", type=Path, default=SOURCE / "dist" / "Dr-FixBoi-Drive-Link-Windows-x64.zip")
+    args = parser.parse_args()
+    build(args.downloads, args.output)
