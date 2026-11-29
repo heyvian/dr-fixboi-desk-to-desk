@@ -24,7 +24,7 @@ cp "$root/docs/desk-to-desk.png" "$work/res/drawable-nodpi/desk_to_desk.png"
 "$tools/aapt2" link --manifest "$source/AndroidManifest.xml" -I "$api" --java "$work/generated" \
   --min-sdk-version 26 --target-sdk-version 35 --version-code "$version_code" --version-name "$version" \
   -o "$work/base.apk" "$work/resources.zip"
-javac -source 8 -target 8 -bootclasspath "$api" -classpath "$jar" -d "$work/classes" \
+javac -source 8 -target 8 -Xlint:-options -classpath "$api:$jar" -d "$work/classes" \
   "$source"/src/*.java "$work/generated/com/drfixboi/desktodesk/wake/R.java"
 jar cf "$work/wake-sender.jar" -C "$work/classes" .
 "$tools/d8" --release --min-api 26 --lib "$api" --output "$work/dex" "$work/wake-sender.jar" "$jar"
