@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.4/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.4/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.4)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.5/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.5/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.5)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -21,6 +21,12 @@ Use **Setup → Sign in to Tailscale** to retry on the affected PC without reins
 
 If Setup reports that the PC needs approval, approve that device in the [Tailscale Machines page](https://login.tailscale.com/admin/machines), then choose **Refresh devices**. If Setup shows a Tailscale IP but zero other devices, check that both PCs joined the same Tailscale network.
 
+## Run Desk to Desk in the background
+
+Open **Startup & tray** and enable **Start in the tray when I sign in to Windows** on each PC where you want sync to resume automatically. Windows starts the app after you sign in. If you run from the ZIP, keep the extracted folder in the same place or re-enable the option after moving it.
+
+Closing the window sends Desk to Desk to the tray by default. Use **Hide to tray** any time, or enable **Hide to tray when I minimize the window** to use the regular minimize button. Reopen it from the tray icon or the Start menu. If the tray icon is in the notification area overflow, open **Show hidden icons** beside the clock. Choose **Exit Desk to Desk** from the tray menu or app window to quit.
+
 ## Update or uninstall Desk to Desk
 
 Desk to Desk checks this repository’s GitHub Releases at startup, including previews. It asks before downloading a newer setup executable, verifies GitHub’s SHA-256 digest, and opens Windows Setup. You can check manually in **Setup → Check for updates**. Settings, paired PCs, and sync jobs stay in your Windows user profile when you switch from the ZIP or install an update.
@@ -38,7 +44,7 @@ Use **Computers & sync** on each PC to copy its sync Device ID and add it on the
 
 On a fresh install, the default transfer library is the **Desk to Desk** folder in your Windows user folder. Existing Drive Link or VIAN libraries and sync settings carry over. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
 
-Save in Rhino on the home PC and Desk to Desk updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and Desk to Desk resumes. Keep Desk to Desk running on the original PC for single-file sync. Closing its window minimizes it. For whole folders, the sync engine can continue while Desk to Desk exits. Reopen Desk to Desk after signing back into Windows, and reconnect USB folders with their original drive letter.
+Save in Rhino on the home PC and Desk to Desk updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and Desk to Desk resumes. Keep Desk to Desk running on the original PC for single-file sync. It can stay in the tray while it watches for changes. Whole-folder transfers can continue through the sync engine after you exit Desk to Desk. Reconnect USB folders with their original drive letter.
 
 Folder sync propagates renames and deletions. The sync engine retains up to five versions of files replaced or deleted by a remote peer in the hidden **.stversions** folder. If both copies change before syncing, Desk to Desk preserves both versions and flags a conflict. **Review conflict** opens the files so you can pick which version to keep. Unsaved edits and merely having Rhino open do not trigger a conflict alert.
 

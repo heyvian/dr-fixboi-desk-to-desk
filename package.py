@@ -47,7 +47,8 @@ def build(downloads, output):
                 (application / target).write_bytes(archive.read(f"{SYNCTHING_NAME}/{name}"))
         for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py",
                      "remote_desktop.py", "windows_setup.py", "file_copy.py", "ConfigureRustDesk.ps1",
-                     "Install Desk to Desk.cmd", "install_vian.py", "updates.py"]:
+                     "Install Desk to Desk.cmd", "install_vian.py", "updates.py",
+                     "windows_startup.py", "windows_tray.py"]:
             shutil.copyfile(SOURCE / name, application / name)
         shutil.copyfile(SOURCE / "assets" / "desk-to-desk.ico", application / "desk-to-desk.ico")
         for filename in ("Launch.cmd", "Install Desk to Desk.cmd"):

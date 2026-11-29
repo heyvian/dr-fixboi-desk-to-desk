@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
@@ -29,6 +30,7 @@ PURPLE = "#241139"
 PAPER = "#fcf6eb"
 INK = "#26183c"
 ORANGE = "#ffca72"
+STARTUP = "--startup"
 
 
 def drive_roots():
@@ -36,9 +38,15 @@ def drive_roots():
     return [Path(f"{chr(65 + index)}:\\") for index in range(26) if mask & (1 << index)]
 
 
+def app_icon():
+    icon = Path(__file__).with_name("desk-to-desk.ico")
+    return icon if icon.is_file() else icon.parent / "assets" / icon.name
+
+
 class Vian:
-    def __init__(self, window):
+    def __init__(self, window, *, start_hidden=False):
         self.window = window
+        self.tray = None
         self.engine = Engine()
         self.job_root = USER_ROOT / "file-jobs"
         home = Path.home()
@@ -49,6 +57,7 @@ class Vian:
         self.mirror_lock = threading.Lock()
         self.file_operation = False
         self.update_status = tk.StringVar()
+        self.available_update = None
         self.pending_installer = None
         self.update_directory = USER_ROOT / "updates"
         self.folder = None
@@ -79,11 +88,32 @@ class Vian:
         self.setup_peer = tk.StringVar()
         self.host_status = tk.StringVar()
         self.local_address = tk.StringVar(value="Tailscale address will appear here.")
+        self.window_preferences = USER_ROOT / "window.json"
+        try:
+            preferences = json.loads(self.window_preferences.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            preferences = {}
+        if not isinstance(preferences, dict):
+            preferences = {}
+        self.minimize_to_tray = tk.BooleanVar(value=preferences.get("minimize_to_tray") is True)
+        self.close_to_tray = tk.BooleanVar(value=preferences.get("close_to_tray") is not False)
         self.build()
+        from windows_tray import Tray
+
+        try:
+            self.tray = Tray(window, app_icon(), self.show_window, self.exit, self.restore_without_tray)
+        except OSError:
+            self.tray_status.set("Windows could not create the tray icon. Use the taskbar to reopen Desk to Desk.")
+        self.window.protocol("WM_DELETE_WINDOW", self.close_window)
+        self.window.bind("<Unmap>", self.on_unmap)
+        self.window.bind("<Map>", self.on_map)
+        if start_hidden:
+            self.hide_window()
+        else:
+            self.window.deiconify()
         self.navigate()
         self.worker = threading.Thread(target=self.monitor, daemon=True)
         self.worker.start()
-        self.window.protocol("WM_DELETE_WINDOW", self.window.iconify)
         self.window.after(100, self.start)
         if windows_setup.installed_executable("Tailscale", "tailscale.exe"):
             self.window.after(200, self.refresh_tailnet)
@@ -91,9 +121,7 @@ class Vian:
 
     def build(self):
         self.window.title(PRODUCT)
-        icon = Path(__file__).with_name("desk-to-desk.ico")
-        if not icon.is_file():
-            icon = icon.parent / "assets" / icon.name
+        icon = app_icon()
         if icon.is_file():
             self.window.iconbitmap(default=str(icon))
         self.window.geometry("1100x710")
@@ -113,6 +141,7 @@ class Vian:
         tk.Label(banner, text="✦  " + PRODUCT, bg=PURPLE, fg=ORANGE,
                  font=("Segoe UI Black", 21), anchor="w").pack(side="left")
         ttk.Button(banner, text="Exit Desk to Desk", command=self.exit).pack(side="right")
+        ttk.Button(banner, text="Hide to tray", command=self.hide_window).pack(side="right", padx=8)
         ttk.Label(self.window, textvariable=self.status, padding=(18, 6)).pack(fill="x")
         self.tabs = tabs = ttk.Notebook(self.window)
         tabs.pack(fill="both", expand=True, padx=16, pady=(0, 10))
@@ -128,6 +157,9 @@ class Vian:
         desktop = ttk.Frame(tabs, padding=18)
         tabs.add(desktop, text="Remote Desktop")
         self.build_desktop(desktop)
+        startup = ttk.Frame(tabs, padding=18)
+        tabs.add(startup, text="Startup & tray")
+        self.build_startup(startup)
 
         navigation = ttk.Frame(browse)
         navigation.pack(fill="x", pady=(0, 10))
@@ -182,6 +214,84 @@ class Vian:
         ttk.Button(live_actions, text="Map a drive letter", command=self.map_live).pack(side="left")
         self.live_status = tk.StringVar(value="Use the mapped drive in Rhino’s File → Open dialog.")
         ttk.Label(live, textvariable=self.live_status, wraplength=675).pack(anchor="w")
+
+    def build_startup(self, parent):
+        from windows_startup import enabled
+
+        self.tray_status = tk.StringVar()
+        self.start_with_windows = tk.BooleanVar()
+        ttk.Label(parent, text="Startup & tray", font=("Segoe UI Semibold", 15)).pack(anchor="w", pady=(0, 12))
+        ttk.Checkbutton(parent, text="Start in the tray when I sign in to Windows",
+                        variable=self.start_with_windows, command=self.set_startup).pack(anchor="w", pady=5)
+        for label, variable in (
+            ("Hide to tray when I minimize the window", self.minimize_to_tray),
+            ("Keep running in the tray when I close the window", self.close_to_tray),
+        ):
+            ttk.Checkbutton(parent, text=label, variable=variable, command=self.save_window_preferences).pack(
+                anchor="w", pady=5)
+        ttk.Label(parent, wraplength=690, text=(
+            "Sync continues in the background. Open Desk to Desk from the system tray or Start menu. "
+            "Use Exit Desk to Desk to close the app and stop watching individual files."
+        )).pack(anchor="w", pady=(12, 6))
+        ttk.Label(parent, textvariable=self.tray_status, wraplength=690).pack(anchor="w")
+        try:
+            self.start_with_windows.set(enabled())
+        except OSError as error:
+            self.tray_status.set(f"Couldn’t read the Windows startup setting · {error}")
+
+    def set_startup(self):
+        from windows_startup import configure
+
+        enabled = self.start_with_windows.get()
+        try:
+            configure(enabled)
+        except OSError as error:
+            self.start_with_windows.set(not enabled)
+            self.tray_status.set(f"Couldn’t change Windows startup · {error}")
+            return
+        self.tray_status.set("Desk to Desk will start after you sign in." if enabled else "Windows startup is off.")
+
+    def save_window_preferences(self):
+        preferences = {"minimize_to_tray": self.minimize_to_tray.get(), "close_to_tray": self.close_to_tray.get()}
+        try:
+            self.window_preferences.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.window_preferences.with_suffix(".new")
+            temporary.write_text(json.dumps(preferences), encoding="utf-8")
+            temporary.replace(self.window_preferences)
+        except OSError as error:
+            self.tray_status.set(f"Couldn’t save tray preferences · {error}")
+        else:
+            self.tray_status.set("")
+
+    def hide_window(self):
+        if self.tray and self.tray.show():
+            self.window.withdraw()
+        else:
+            self.window.iconify()
+
+    def close_window(self):
+        if self.close_to_tray.get():
+            self.hide_window()
+        else:
+            self.exit()
+
+    def restore_without_tray(self):
+        if self.window.state() == "withdrawn":
+            self.window.iconify()
+
+    def show_window(self):
+        self.window.deiconify()
+        self.window.lift()
+        self.window.focus_force()
+
+    def on_unmap(self, event):
+        if (event.widget is self.window and self.window.state() == "iconic" and self.minimize_to_tray.get()
+                and self.tray and self.tray.show()):
+            self.window.withdraw()
+
+    def on_map(self, event):
+        if event.widget is self.window and self.available_update is not None:
+            self.window.after_idle(self.prompt_for_update)
 
     def build_setup(self, parent):
         ttk.Label(parent, text="Set up this PC", font=("Segoe UI Semibold", 15)).pack(anchor="w")
@@ -250,14 +360,21 @@ class Vian:
                     self.update_status.set("You’re running the newest available installer version.")
                 return
             self.update_status.set(f"Desk to Desk {update.version} is available.")
-            if messagebox.askyesno(
-                    "Update Desk to Desk",
-                    f"Desk to Desk {update.version} is available on GitHub. Download it and open Windows Setup?\n\n"
-                    "Desk to Desk will close to let Setup run. Your paired PCs, sync jobs, and files will stay in place.",
-                    parent=self.window):
-                self.download_update(update)
+            self.available_update = update
+            self.prompt_for_update()
 
         self.background(check, finish)
+
+    def prompt_for_update(self):
+        if self.available_update is None or not self.window.winfo_viewable():
+            return
+        update, self.available_update = self.available_update, None
+        if messagebox.askyesno(
+                "Update Desk to Desk",
+                f"Desk to Desk {update.version} is available on GitHub. Download it and open Windows Setup?\n\n"
+                "Desk to Desk will close to let Setup run. Your paired PCs, sync jobs, and files will stay in place.",
+                parent=self.window):
+            self.download_update(update)
 
     def download_update(self, update):
         self.update_button.state(["disabled"])
@@ -516,9 +633,10 @@ class Vian:
         return None
 
     def start(self):
-        self.device_id = self.run(self.engine.start)
-        if not self.device_id:
-            self.status.set("Sync engine unavailable · exit and reopen after fixing setup")
+        try:
+            self.device_id = self.engine.start()
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            self.status.set(f"Sync engine unavailable · {error}")
             return
         self.status.set(f"{socket.gethostname()}  ·  Sync engine running")
         self.refresh()
@@ -557,9 +675,10 @@ class Vian:
             local_conflicts = {key for key, value in self.file_status.items() if value.startswith("Conflict")}
             active = set(self.conflicts) | local_conflicts
             self.conflict_status.set("Sync conflict · both versions preserved" if active else "")
-            if active - self.announced_conflicts:
+            self.announced_conflicts.intersection_update(active)
+            if active - self.announced_conflicts and self.window.winfo_viewable():
+                self.announced_conflicts.update(active)
                 self.window.after_idle(self.alert_conflict)
-            self.announced_conflicts = active
             for folder in folders:
                 try:
                     parts, _ = decode_label(folder["label"])
@@ -990,26 +1109,46 @@ class Vian:
                                    "Open the sync folder to review them.", parent=self.window)
 
     def exit(self):
+        if self.file_operation:
+            self.show_window()
+            messagebox.showinfo("Desk to Desk", "Wait for the current file operation to finish before exiting.",
+                                parent=self.window)
+            return
         self.stopping.set()
         self.window.destroy()
 
 
-if __name__ == "__main__":
+def main():
+    from windows_tray import activate_existing
+
+    start_hidden = STARTUP in sys.argv[1:]
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DrFixBoi.DeskToDesk")
-    application = tk.Tk()
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
     kernel.CreateMutexW.restype = ctypes.c_void_p
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
     mutex = kernel.CreateMutexW(None, False, "Local\\DrFixBoiDriveLink")
     if not mutex or ctypes.get_last_error() == 183:
         if mutex:
             kernel.CloseHandle(mutex)
-        application.withdraw()
+            if start_hidden:
+                return
+            # A second launch can arrive while the first is still building its window.
+            for _ in range(20):
+                if activate_existing():
+                    return
+                time.sleep(.05)
         messagebox.showinfo("Desk to Desk", "Desk to Desk is already running or could not open its session.")
-        sys.exit(1)
+        return
     try:
-        vian = Vian(application)
-        application.mainloop()
+        application = tk.Tk()
+        application.withdraw()
+        vian = Vian(application, start_hidden=start_hidden)
+        try:
+            application.mainloop()
+        finally:
+            if vian.tray:
+                vian.tray.close()
         if vian.pending_installer:
             vian.worker.join()
     finally:
@@ -1019,3 +1158,7 @@ if __name__ == "__main__":
             subprocess.Popen([str(installer)], cwd=installer.parent)
         except OSError as error:
             messagebox.showerror("Desk to Desk Update", f"Couldn’t start the installer. You can open it here:\n{installer}\n\n{error}")
+
+
+if __name__ == "__main__":
+    main()

@@ -9,6 +9,7 @@ import tempfile
 
 from engine import VERSION
 from windows_setup import powershell_arguments, system_binary
+from windows_startup import configure, enabled
 
 SHORTCUT = r"""
 param([string]$Link, [string]$Launcher, [string]$Application, [string]$Folder)
@@ -43,6 +44,8 @@ def install():
     values = [shortcut, launcher, app, installed]
     executable = system_binary("WindowsPowerShell", "v1.0", "powershell.exe")
     subprocess.run([str(executable), *powershell_arguments(SHORTCUT, values)], check=True)
+    if enabled():
+        configure(True, launcher=launcher, app=app)
     subprocess.Popen([str(launcher), str(app)], cwd=installed)
 
 

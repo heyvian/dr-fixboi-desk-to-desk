@@ -47,6 +47,34 @@ Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\dr
 Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\engine.py"" --stop"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "StopVianSync"
 
 [Code]
+const
+  StartupKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  StartupName = 'DrFixBoiDeskToDesk';
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Command: String;
+begin
+  if (CurStep = ssPostInstall) and RegValueExists(HKCU, StartupKey, StartupName) then
+  begin
+    Command := ExpandConstant('"{#PayloadDir}\python\pythonw.exe" -B "{#PayloadDir}\drive_link.py" --startup');
+    if not RegWriteStringValue(HKCU, StartupKey, StartupName, Command) then
+      Log('Could not update the existing Desk to Desk startup entry.');
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command, InstalledPrefix: String;
+begin
+  if (CurUninstallStep = usPostUninstall) and RegQueryStringValue(HKCU, StartupKey, StartupName, Command) then
+  begin
+    InstalledPrefix := ExpandConstant('"{app}\versions\');
+    if CompareText(Copy(Command, 1, Length(InstalledPrefix)), InstalledPrefix) = 0 then
+      RegDeleteValue(HKCU, StartupKey, StartupName);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Python, Engine: String;
