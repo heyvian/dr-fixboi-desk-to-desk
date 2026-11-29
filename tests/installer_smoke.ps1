@@ -34,11 +34,19 @@ Push-Location $payload
 try {
     & ./python/python.exe -B -c "import drive_link, updates; assert drive_link.VERSION == '$Version'"
     if ($LASTEXITCODE -ne 0) { throw 'The installed application did not load.' }
+    $syncPID = & ./python/python.exe -B -c 'from engine import Engine; engine = Engine(); engine.start(isolated=True); print(engine.process.pid)'
+    if ($LASTEXITCODE -ne 0 -or -not $syncPID) { throw 'The installed sync engine did not start.' }
 } finally {
     Pop-Location
 }
 
 Run-Setup $installer
+if (Get-Process -Id ([int]$syncPID) -ErrorAction SilentlyContinue) {
+    Wait-Process -Id ([int]$syncPID) -Timeout 15 -ErrorAction Stop
+}
+if (-not (Test-Path (Join-Path $settings 'engine/config.xml'))) {
+    throw 'Repair removed the existing sync configuration.'
+}
 $uninstaller = (Get-ChildItem -LiteralPath $program -Filter 'unins*.exe' | Select-Object -First 1).FullName
 if (-not $uninstaller) { throw 'Desk to Desk uninstaller is missing.' }
 Run-Setup $uninstaller
