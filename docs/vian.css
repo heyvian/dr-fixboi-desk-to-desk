@@ -30,13 +30,10 @@ nav a:hover { text-decoration: underline; }
 .signature sup { margin-left: -.45rem; }
 .mark { color: var(--orange); font-size: 1.2rem; }
 .hero { display: grid; align-items: center; grid-template-columns: 1fr minmax(0, 1.07fr); gap: clamp(2rem, 6vw, 6rem); padding-block: clamp(3.2rem, 7vw, 6.7rem); }
-.eyebrow, .metadata, .expansion, .operation-name, .diagram-header, .connection, .station span { font-family: "Cascadia Mono", Consolas, monospace; }
+.eyebrow, .metadata, .operation-name, .diagram-header, .connection, .station span { font-family: "Cascadia Mono", Consolas, monospace; }
 .eyebrow { color: var(--lavender); font-size: .94rem; margin: 0; }
 h1, h2, h3, p { margin-block: 0; }
-h1 { font-size: clamp(5.5rem, 12vw, 10.5rem); letter-spacing: -.105em; line-height: .95; margin: .2rem 0 .4rem -.06em; font-weight: 900; }
-h1 span { color: var(--orange); margin-left: .12em; }
-.expansion { color: var(--lavender); font-size: clamp(1rem, 2vw, 1.22rem); letter-spacing: .07em; }
-.expansion span { color: var(--orange); }
+h1 { font-size: clamp(3.8rem, 8vw, 7.4rem); letter-spacing: -.085em; line-height: .96; margin: .25rem 0 .4rem -.05em; font-weight: 900; }
 .intro { max-width: 28rem; margin-top: 1.45rem; font-size: clamp(1.15rem, 2vw, 1.3rem); line-height: 1.48; }
 .download-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: 1.65rem; }
 .button { display: inline-flex; justify-content: center; align-items: center; min-height: 3rem; padding: .62rem 1.1rem; border: 1px solid var(--orange); border-radius: .3rem; background: var(--orange); color: #261533; font-weight: 800; text-decoration: none; }

@@ -9,7 +9,7 @@
 
 [Setup]
 AppId={{C9090600-4124-4DF5-A2B1-944EAFC66C41}
-AppName=VIAN
+AppName=Desk to Desk
 AppVersion={#VianVersion}
 AppPublisher=Dr. FixBoi
 AppPublisherURL=https://heyvian.github.io/dr-fixboir-VIAN/
@@ -23,24 +23,24 @@ MinVersion=10.0
 AppMutex=Local\DrFixBoiDriveLink
 DisableProgramGroupPage=yes
 DisableDirPage=yes
-OutputBaseFilename=VIAN-Windows-x64-Setup
+OutputBaseFilename=Desk-to-Desk-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName=VIAN
+UninstallDisplayName=Desk to Desk
 UninstallDisplayIcon={#PayloadDir}\python\pythonw.exe
 VersionInfoVersion={#VianVersion}
-VersionInfoDescription=VIAN Windows Setup
+VersionInfoDescription=Desk to Desk Windows Setup
 RestartApplications=no
 
 [Files]
-Source: "{#VianPayload}\*"; DestDir: "{#PayloadDir}"; Excludes: "Install VIAN.cmd,install_vian.py,Launch.cmd,__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#VianPayload}\*"; DestDir: "{#PayloadDir}"; Excludes: "Install Desk to Desk.cmd,install_vian.py,Launch.cmd,__pycache__"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\VIAN"; Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"
+Name: "{userprograms}\Desk to Desk"; Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"
 
 [Run]
-Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"; Description: "Launch VIAN"; Flags: nowait postinstall skipifsilent
+Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"; Description: "Launch Desk to Desk"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\engine.py"" --stop"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "StopVianSync"
@@ -57,5 +57,5 @@ begin
   if FileExists(Python) and FileExists(Engine) then
     if (not Exec(Python, '-B "' + Engine + '" --stop', '', SW_HIDE, ewWaitUntilTerminated, ExitCode))
        or (ExitCode <> 0) then
-      Result := 'VIAN could not stop its sync engine. Restart Windows and try Setup again.';
+      Result := 'Desk to Desk could not stop its sync engine. Restart Windows and try Setup again.';
 end;

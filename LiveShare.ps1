@@ -47,7 +47,7 @@ try {
     }
     $firewall = @{
         Name = $ruleName
-        DisplayName = "VIAN $Name"
+        DisplayName = "Desk to Desk $Name"
         Direction = 'Inbound'
         Action = 'Allow'
         Protocol = 'TCP'

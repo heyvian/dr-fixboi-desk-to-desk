@@ -36,7 +36,7 @@ def build(downloads, output):
     syncthing = download(SYNCTHING_URL, SYNCTHING_SHA256, downloads / "syncthing.zip")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temporary:
-        application = Path(temporary) / "Dr. FixBoi VIAN"
+        application = Path(temporary) / "Dr. FixBoi Desk to Desk"
         application.mkdir()
         with tarfile.open(python) as archive:
             archive.extractall(application, filter="data")
@@ -47,9 +47,9 @@ def build(downloads, output):
                 (application / target).write_bytes(archive.read(f"{SYNCTHING_NAME}/{name}"))
         for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py",
                      "remote_desktop.py", "windows_setup.py", "file_copy.py", "ConfigureRustDesk.ps1",
-                     "Install VIAN.cmd", "install_vian.py", "updates.py"]:
+                     "Install Desk to Desk.cmd", "install_vian.py", "updates.py"]:
             shutil.copyfile(SOURCE / name, application / name)
-        for filename in ("Launch.cmd", "Install VIAN.cmd"):
+        for filename in ("Launch.cmd", "Install Desk to Desk.cmd"):
             launcher = application / filename
             launcher.write_bytes(launcher.read_text().replace("\n", "\r\n").encode("ascii"))
         archive_name = shutil.make_archive(str(output.with_suffix("")), "zip", application.parent, application.name)
@@ -61,6 +61,6 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--downloads", type=Path, default=SOURCE / ".downloads")
-    parser.add_argument("--output", type=Path, default=SOURCE / "dist" / "VIAN-Windows-x64.zip")
+    parser.add_argument("--output", type=Path, default=SOURCE / "dist" / "Desk-to-Desk-Windows-x64.zip")
     args = parser.parse_args()
     build(args.downloads, args.output)

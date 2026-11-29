@@ -46,7 +46,7 @@ try {
     }
     $firewall = @{
         Name = $ruleName
-        DisplayName = 'VIAN RustDesk over Tailscale'
+        DisplayName = 'Desk to Desk RustDesk over Tailscale'
         Program = $RustDesk
         Direction = 'Inbound'
         Action = 'Allow'

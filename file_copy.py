@@ -65,7 +65,7 @@ def copy_into(source, parent):
     original = source.resolve(strict=True)
     target = parent / source.name
     if target.exists() or original == target or original in target.parents:
-        raise ValueError("Choose a different destination. VIAN leaves existing files in place.")
+        raise ValueError("Choose a different destination. Desk to Desk leaves existing files in place.")
     with tempfile.TemporaryDirectory(prefix="vian-copy-", dir=parent) as temporary:
         stage = Path(temporary) / "managed-copy"
         snapshot(source, stage)

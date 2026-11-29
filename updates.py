@@ -1,4 +1,4 @@
-"""Check GitHub for newer VIAN installers and verify their release digests."""
+"""Check GitHub for newer Desk to Desk installers and verify their release digests."""
 
 from dataclasses import dataclass
 from hashlib import file_digest, sha256
@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 REPOSITORY = "heyvian/dr-fixboir-VIAN"
 RELEASES_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
-SETUP_NAME = "VIAN-Windows-x64-Setup.exe"
+SETUP_NAME = "Desk-to-Desk-Windows-x64-Setup.exe"
 MAX_SETUP_BYTES = 150 * 1024**2
 DIGEST = re.compile(r"sha256:([a-f0-9]{64})")
 VERSION_PATTERN = re.compile(r"(?P<major>0|[1-9][0-9]{0,4})\.(?P<minor>0|[1-9][0-9]{0,4})\.(?P<patch>0|[1-9][0-9]{0,4})")
@@ -28,7 +28,7 @@ class Update:
 def version_key(version):
     match = VERSION_PATTERN.fullmatch(version)
     if match is None:
-        raise ValueError(f"Invalid VIAN version: {version}")
+        raise ValueError(f"Invalid Desk to Desk version: {version}")
     return tuple(map(int, match.groups()))
 
 
@@ -62,7 +62,7 @@ def select_update(releases, installed_version):
 def check(installed_version):
     request = Request(RELEASES_URL, headers={
         "Accept": "application/vnd.github+json",
-        "User-Agent": "Dr-FixBoi-VIAN",
+        "User-Agent": "Dr-FixBoi-Desk-to-Desk",
     })
     with urlopen(request, timeout=8) as response:
         origin = urlsplit(response.geturl())
@@ -76,12 +76,12 @@ def check(installed_version):
 
 def download(update, directory):
     directory.mkdir(parents=True, exist_ok=True)
-    target = directory / f"VIAN-v{update.version}-Windows-x64-Setup.exe"
+    target = directory / f"Desk-to-Desk-v{update.version}-Windows-x64-Setup.exe"
     if target.is_file() and target.stat().st_size == update.size:
         with target.open("rb") as existing:
             if file_digest(existing, "sha256").hexdigest() == update.digest:
                 return target
-    request = Request(update.url, headers={"User-Agent": "Dr-FixBoi-VIAN"})
+    request = Request(update.url, headers={"User-Agent": "Dr-FixBoi-Desk-to-Desk"})
     with tempfile.TemporaryDirectory(prefix="download-", dir=directory) as temporary:
         partial = Path(temporary) / SETUP_NAME
         digest = sha256()
@@ -103,10 +103,10 @@ def download(update, directory):
 
 def remove_finished_downloads(directory, installed_version):
     installed = version_key(installed_version)
-    for path in directory.glob("VIAN-v*-Windows-x64-Setup.exe"):
-        candidate = path.name.removeprefix("VIAN-v").removesuffix("-Windows-x64-Setup.exe")
+    for path in directory.glob("Desk-to-Desk-v*-Windows-x64-Setup.exe"):
+        candidate = path.name.removeprefix("Desk-to-Desk-v").removesuffix("-Windows-x64-Setup.exe")
         if VERSION_PATTERN.fullmatch(candidate) and version_key(candidate) <= installed:
             try:
                 path.unlink()
             except OSError:
-                pass  # Windows may still have the setup file open while starting VIAN.
+                pass  # Windows may still have the setup file open while starting Desk to Desk.

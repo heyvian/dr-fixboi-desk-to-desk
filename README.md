@@ -1,58 +1,56 @@
-# Dr. FixBoi®’s VIAN
+# Dr. FixBoi®’s Desk to Desk
 
-**VPN · I/O · API · NAT**
+Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-VIAN connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
-
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/VIAN-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/VIAN-Windows-x64.zip) · [Install and use VIAN](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.1)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.1)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
-## Install VIAN and connect your computers
+## Install Desk to Desk and connect your computers
 
-1. On both PCs, run **VIAN-Windows-x64-Setup.exe**. Setup installs VIAN for your Windows user and adds it to the Start menu and Windows Installed apps. If you use the ZIP, extract the complete archive and run **Launch.cmd** to open it directly or **Install VIAN.cmd** to create a Start menu shortcut.
-2. In **Setup**, choose **Install and connect**. VIAN checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and launches Windows Installer. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen VIAN afterward and choose **Install and connect** again.
-3. On the **home PC**, choose **Open RustDesk** in Setup and set a permanent password in RustDesk under **Settings → Security**. Then select the laptop in VIAN’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. VIAN sets RustDesk to use the permanent password, restricts its IP allowlist to the selected laptop, and enables Direct IP connections on TCP 21118. Keep the home PC awake.
-4. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while VIAN stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
+1. On both PCs, run **Desk-to-Desk-Windows-x64-Setup.exe**. Setup installs Desk to Desk for your Windows user and adds it to the Start menu and Windows Installed apps. If you use the ZIP, extract the complete archive and run **Launch.cmd** to open it directly or **Install Desk to Desk.cmd** to create a Start menu shortcut.
+2. In **Setup**, choose **Install and connect**. Desk to Desk checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and launches Windows Installer. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen Desk to Desk afterward and choose **Install and connect** again.
+3. On the **home PC**, choose **Open RustDesk** in Setup and set a permanent password in RustDesk under **Settings → Security**. Then select the laptop in Desk to Desk’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. Desk to Desk sets RustDesk to use the permanent password, restricts its IP allowlist to the selected laptop, and enables Direct IP connections on TCP 21118. Keep the home PC awake.
+4. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while Desk to Desk stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
 
-VIAN lets RustDesk and Tailscale handle your passwords and sign-in. No router port forwarding or separately rented relay is required for this configuration. Open RustDesk’s **Display** settings to turn on **Show displays as individual windows**. If the laptop has an external monitor, you can also enable **Use all my displays for the remote session**. The home PC needs an active second display for two independent remote screens, which can be a virtual display or an HDMI dummy adapter. See [RustDesk’s display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
+Desk to Desk lets RustDesk and Tailscale handle your passwords and sign-in. No router port forwarding or separately rented relay is required for this configuration. Open RustDesk’s **Display** settings to turn on **Show displays as individual windows**. If the laptop has an external monitor, you can also enable **Use all my displays for the remote session**. The home PC needs an active second display for two independent remote screens, which can be a virtual display or an HDMI dummy adapter. See [RustDesk’s display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
 
-## Update or uninstall VIAN
+## Update or uninstall Desk to Desk
 
-VIAN checks this repository’s GitHub Releases at startup, including previews. It asks before downloading a newer setup executable, verifies GitHub’s SHA-256 digest, and opens Windows Setup. You can check manually in **Setup → Check for updates**. Settings, paired PCs, and sync jobs stay in your Windows user profile when you switch from the ZIP or install an update.
+Desk to Desk checks this repository’s GitHub Releases at startup, including previews. It asks before downloading a newer setup executable, verifies GitHub’s SHA-256 digest, and opens Windows Setup. You can check manually in **Setup → Check for updates**. Settings, paired PCs, and sync jobs stay in your Windows user profile when you switch from the ZIP or install an update.
 
-To uninstall the setup version, open Windows **Settings → Apps → Installed apps** and uninstall **VIAN**. On Windows 10, use **Apps & features**. Setup leaves your files, settings, Tailscale, and RustDesk in place.
+To uninstall the setup version, open Windows **Settings → Apps → Installed apps** and uninstall **Desk to Desk**. On Windows 10, use **Apps & features**. Setup leaves your files, settings, Tailscale, and RustDesk in place.
 
 ## Copy or sync project files
 
 Use **Computers & sync** on each PC to copy its sync Device ID and add it on the other PC under **Pair a computer…**. The sync engine authenticates these IDs separately from the Tailscale connection. Pairing lets the computers exchange invitations. Each recipient must explicitly accept an invitation.
 
 - **Sync selected file or folder** keeps both copies current. Pick the item in **Browse drives**, choose the PCs, and accept the invitation on each destination. The suggested destination preserves the source PC name, drive label, and folder hierarchy. Choose your own parent folder when accepting if you prefer to store it on another local or portable drive.
-- **Copy once to PC** sends a snapshot of the selection. You can work from the copy as soon as the destination has it. Subsequent edits on either PC stay with that copy. Use **Stop sync / Finish copy…** to remove the completed transfer from VIAN. Finishing on the sending PC removes its temporary snapshot while keeping the source file and the copies already received.
-- **Copy to this PC** copies the selection to a folder you choose. This works with local files and files you are browsing through a live share. VIAN leaves existing destination files in place.
+- **Copy once to PC** sends a snapshot of the selection. You can work from the copy as soon as the destination has it. Subsequent edits on either PC stay with that copy. Use **Stop sync / Finish copy…** to remove the completed transfer from Desk to Desk. Finishing on the sending PC removes its temporary snapshot while keeping the source file and the copies already received.
+- **Copy to this PC** copies the selection to a folder you choose. This works with local files and files you are browsing through a live share. Desk to Desk leaves existing destination files in place.
 - **Stop sync / Finish copy…** also stops an ongoing sync job and keeps existing files on both PCs.
 
-On a fresh install, the default transfer library is the **VIAN** folder in your Windows user folder. An existing Drive Link library and its sync state carry over. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
+On a fresh install, the default transfer library is the **Desk to Desk** folder in your Windows user folder. Existing Drive Link or VIAN libraries and sync settings carry over. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
 
-Save in Rhino on the home PC and VIAN updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and VIAN resumes. Keep VIAN running on the original PC for single-file sync. Closing its window minimizes it. For whole folders, the sync engine can continue while VIAN exits. Reopen VIAN after signing back into Windows, and reconnect USB folders with their original drive letter.
+Save in Rhino on the home PC and Desk to Desk updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and Desk to Desk resumes. Keep Desk to Desk running on the original PC for single-file sync. Closing its window minimizes it. For whole folders, the sync engine can continue while Desk to Desk exits. Reopen Desk to Desk after signing back into Windows, and reconnect USB folders with their original drive letter.
 
-Folder sync propagates renames and deletions. The sync engine retains up to five versions of files replaced or deleted by a remote peer in the hidden **.stversions** folder. If both copies change before syncing, VIAN preserves both versions and flags a conflict. **Review conflict** opens the files so you can pick which version to keep. Unsaved edits and merely having Rhino open do not trigger a conflict alert.
+Folder sync propagates renames and deletions. The sync engine retains up to five versions of files replaced or deleted by a remote peer in the hidden **.stversions** folder. If both copies change before syncing, Desk to Desk preserves both versions and flags a conflict. **Review conflict** opens the files so you can pick which version to keep. Unsaved edits and merely having Rhino open do not trigger a conflict alert.
 
 ## Give Rhino direct access to a folder
 
 1. On the source PC, select a folder in **Browse drives** and choose **Make folder accessible…**. Select the destination PC and enter a share name and a Windows account from the source PC that has permission to write there. Approve the Windows administrator prompt.
-2. VIAN creates a writable Windows share configured to require SMB encryption and adds a firewall allow rule scoped to that Tailscale peer. VIAN copies the share address to your clipboard. Existing firewall rules still apply.
-3. Paste the address into **Live access** on the other PC. Choose **Browse in VIAN**, **Open in File Explorer**, or **Map a drive letter**. If Windows needs credentials, first open it in File Explorer and sign in with the source PC’s Windows account and password. Once it is mapped, select the drive in Rhino’s **File → Open**.
-4. To retire a share, remove it from Windows Computer Management under **Shared Folders → Shares**, then remove its **VIAN** firewall rule in Windows Defender Firewall with Advanced Security.
+2. Desk to Desk creates a writable Windows share configured to require SMB encryption and adds a firewall allow rule scoped to that Tailscale peer. Desk to Desk copies the share address to your clipboard. Existing firewall rules still apply.
+3. Paste the address into **Live access** on the other PC. Choose **Browse in Desk to Desk**, **Open in File Explorer**, or **Map a drive letter**. If Windows needs credentials, first open it in File Explorer and sign in with the source PC’s Windows account and password. Once it is mapped, select the drive in Rhino’s **File → Open**.
+4. To retire a share, remove it from Windows Computer Management under **Shared Folders → Shares**, then remove its **Desk to Desk** firewall rule in Windows Defender Firewall with Advanced Security.
 
 Both PCs and the source drive must stay online for live access. Share only folders you intend the other Windows account to access. Choose sync for a project that needs to stay workable while the source drive is disconnected.
 
 ## Credits
 
-| Project | Role in VIAN |
+| Project | Role in Desk to Desk |
 | --- | --- |
-| [RustDesk](https://github.com/rustdesk/rustdesk) | Remote desktop, input, and multi-monitor controls. VIAN installs the official Windows client during setup. |
-| [Tailscale](https://github.com/tailscale/tailscale) and [WireGuard](https://www.wireguard.com/) | The private connection between PCs. VIAN installs the official Tailscale Windows client during setup. |
+| [RustDesk](https://github.com/rustdesk/rustdesk) | Remote desktop, input, and multi-monitor controls. Desk to Desk installs the official Windows client during setup. |
+| [Tailscale](https://github.com/tailscale/tailscale) and [WireGuard](https://www.wireguard.com/) | The private connection between PCs. Desk to Desk installs the official Tailscale Windows client during setup. |
 | [Syncthing](https://github.com/syncthing/syncthing/tree/v2.1.7) | The bundled engine for encrypted sync, file version history, and conflict copies. Its Mozilla Public License 2.0 is included in the ZIP. |
 | [Python](https://www.python.org/) and [Tcl/Tk](https://www.tcl-lang.org/) | The bundled application runtime and desktop interface. Runtime licenses are included in the ZIP. |
 | [Python Build Standalone](https://github.com/astral-sh/python-build-standalone/releases/tag/20261124) | The portable Windows Python distribution. |

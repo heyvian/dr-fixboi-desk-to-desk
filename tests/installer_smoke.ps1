@@ -12,7 +12,7 @@ function Run-Setup([string]$Executable) {
     }
 }
 
-$installer = (Resolve-Path 'dist/VIAN-Windows-x64-Setup.exe').Path
+$installer = (Resolve-Path 'dist/Desk-to-Desk-Windows-x64-Setup.exe').Path
 $program = Join-Path $env:LOCALAPPDATA 'Programs/VIAN'
 $payload = Join-Path $program "versions/$Version"
 $legacy = Join-Path $program '0.3.0'
@@ -20,15 +20,15 @@ $settings = Join-Path $env:LOCALAPPDATA 'DrFixBoi/DriveLink'
 New-Item -ItemType Directory -Path $settings, $legacy -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $settings 'installer-test.txt') -Value 'keep VIAN settings'
 Set-Content -LiteralPath (Join-Path $legacy 'legacy-install.txt') -Value 'keep old ZIP files'
-$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'VIAN.lnk'
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Desk to Desk.lnk'
 
 Run-Setup $installer
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
 if ($shortcut.TargetPath -ne (Join-Path $payload 'python/pythonw.exe').Replace('/', '\')) {
-    throw 'VIAN Start menu shortcut did not point at the installed runtime.'
+    throw 'Desk to Desk Start menu shortcut did not point at the installed runtime.'
 }
 if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{C9090600-4124-4DF5-A2B1-944EAFC66C41}_is1')) {
-    throw 'Windows did not register the VIAN uninstaller for this user.'
+    throw 'Windows did not register the Desk to Desk uninstaller for this user.'
 }
 Push-Location $payload
 try {
@@ -40,10 +40,10 @@ try {
 
 Run-Setup $installer
 $uninstaller = (Get-ChildItem -LiteralPath $program -Filter 'unins*.exe' | Select-Object -First 1).FullName
-if (-not $uninstaller) { throw 'VIAN uninstaller is missing.' }
+if (-not $uninstaller) { throw 'Desk to Desk uninstaller is missing.' }
 Run-Setup $uninstaller
 if (Test-Path (Join-Path $payload 'drive_link.py')) { throw 'Uninstall left the active launcher installed.' }
-if (Test-Path $menu) { throw 'Uninstall left the VIAN shortcut installed.' }
+if (Test-Path $menu) { throw 'Uninstall left the Desk to Desk shortcut installed.' }
 foreach ($file in @((Join-Path $settings 'installer-test.txt'), (Join-Path $legacy 'legacy-install.txt'))) {
     if (-not (Test-Path $file)) { throw "Uninstall removed data outside the installed payload: $file" }
 }

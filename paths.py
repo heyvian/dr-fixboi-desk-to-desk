@@ -42,7 +42,7 @@ def decode_label(label):
     prefixes = ("VIAN Copy ", PREFIX)
     prefix = next((item for item in prefixes if isinstance(label, str) and label.startswith(item)), None)
     if prefix is None:
-        raise ValueError("Only folders offered by VIAN are supported.")
+        raise ValueError("Only folders offered by Desk to Desk are supported.")
     values = json.loads(label[len(prefix):])
     if not isinstance(values, list) or len(values) < 4 or type(values[-1]) is not bool:
         raise ValueError("Invalid share label.")

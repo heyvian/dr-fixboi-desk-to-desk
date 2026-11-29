@@ -1,4 +1,4 @@
-"""Install and initialize the Windows tools managed by VIAN."""
+"""Install and initialize the Windows tools managed by Desk to Desk."""
 
 import base64
 import ctypes
@@ -82,7 +82,7 @@ def download_installer(source, destination):
     url, expected_digest = source
     digest = sha256()
     count = 0
-    with urlopen(Request(url, headers={"User-Agent": "Dr-FixBoi-VIAN"}), timeout=30) as response:
+    with urlopen(Request(url, headers={"User-Agent": "Dr-FixBoi-Desk-to-Desk"}), timeout=30) as response:
         with destination.open("xb") as target:
             while chunk := response.read(256 * 1024):
                 count += len(chunk)
@@ -110,11 +110,11 @@ def install_tools(update):
             code = run_elevated(system_binary("msiexec.exe"),
                                 ["/i", str(installer), "/qn", "/norestart", *options])
             if code in (1641, 3010):
-                raise OSError(f"{app} installed. Restart Windows, then reopen VIAN to continue setup.")
+                raise OSError(f"{app} installed. Restart Windows, then reopen Desk to Desk to continue setup.")
             if code != 0:
                 raise OSError(f"{app} installer returned Windows error {code}. Reopen setup to retry.")
         if not installed_executable(app, binary):
-            raise OSError(f"VIAN could not find {app} after installation.")
+            raise OSError(f"Desk to Desk could not find {app} after installation.")
 
 
 def read_tailnet():
@@ -170,7 +170,7 @@ def connect_tailscale(update):
 def start_rustdesk():
     binary = installed_executable("RustDesk", "rustdesk.exe")
     if binary is None:
-        raise ValueError("Install RustDesk from VIAN Setup first.")
+        raise ValueError("Install RustDesk from the Setup tab first.")
     subprocess.Popen([str(binary)], cwd=binary.parent)
 
 

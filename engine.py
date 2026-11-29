@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
-PRODUCT = "Dr. FixBoi®’s VIAN"
+PRODUCT = "Dr. FixBoi®’s Desk to Desk"
 VERSION = "0.3.1"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
@@ -116,7 +116,7 @@ class Engine:
                     return
                 raise
             time.sleep(.2)
-        raise OSError("The VIAN sync engine did not stop.")
+        raise OSError("The Desk to Desk sync engine did not stop.")
 
     def call(self, endpoint, method="GET", data=None, **query):
         request = Request(
@@ -135,7 +135,7 @@ class Engine:
     def pair(self, device_id, name, addresses=None):
         device_id = device_id.strip().upper()
         if not DEVICE_ID.fullmatch(device_id):
-            raise ValueError("Copy the complete sync Device ID from VIAN on the other PC.")
+            raise ValueError("Copy the complete sync Device ID from Desk to Desk on the other PC.")
         if any(device["deviceID"] == device_id for device in self.call("config/devices")):
             raise ValueError("This device ID is already in your list.")
         device = self.call("config/defaults/device")

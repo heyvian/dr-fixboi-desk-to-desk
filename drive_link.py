@@ -1,4 +1,4 @@
-"""Dr. FixBoi’s VIAN desktop application."""
+"""Dr. FixBoi’s Desk to Desk desktop application."""
 
 import ctypes
 import json
@@ -41,8 +41,9 @@ class Vian:
         self.window = window
         self.engine = Engine()
         self.job_root = USER_ROOT / "file-jobs"
-        previous_library = Path.home() / "Drive Link"
-        self.library = previous_library if previous_library.exists() else Path.home() / "VIAN"
+        home = Path.home()
+        self.library = next((home / name for name in ("Drive Link", "VIAN") if (home / name).is_dir()),
+                            home / "Desk to Desk")
         self.tailnet_choices = {}
         self.copy_state = {}
         self.mirror_lock = threading.Lock()
@@ -105,9 +106,7 @@ class Vian:
         banner.pack(fill="x")
         tk.Label(banner, text="✦  " + PRODUCT, bg=PURPLE, fg=ORANGE,
                  font=("Segoe UI Black", 21), anchor="w").pack(side="left")
-        tk.Label(banner, text="VPN  ·  I/O  ·  API  ·  NAT", bg=PURPLE, fg="#efdeee",
-                 font=("Consolas", 11)).pack(side="left", padx=18)
-        ttk.Button(banner, text="Exit VIAN", command=self.exit).pack(side="right")
+        ttk.Button(banner, text="Exit Desk to Desk", command=self.exit).pack(side="right")
         ttk.Label(self.window, textvariable=self.status, padding=(18, 6)).pack(fill="x")
         self.tabs = tabs = ttk.Notebook(self.window)
         tabs.pack(fill="both", expand=True, padx=16, pady=(0, 10))
@@ -171,7 +170,7 @@ class Vian:
         ttk.Entry(live, textvariable=self.live_path, width=60).pack(anchor="w")
         live_actions = ttk.Frame(live)
         live_actions.pack(anchor="w", pady=10)
-        ttk.Button(live_actions, text="Browse in VIAN", style="Action.TButton",
+        ttk.Button(live_actions, text="Browse in Desk to Desk", style="Action.TButton",
                    command=lambda: self.open_live(browse=True)).pack(side="left")
         ttk.Button(live_actions, text="Open in File Explorer", command=self.open_live).pack(side="left", padx=6)
         ttk.Button(live_actions, text="Map a drive letter", command=self.map_live).pack(side="left")
@@ -180,7 +179,7 @@ class Vian:
 
     def build_setup(self, parent):
         ttk.Label(parent, text="Set up this PC", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        ttk.Label(parent, text="VIAN installs Tailscale and RustDesk and starts Tailscale sign-in.",
+        ttk.Label(parent, text="Desk to Desk installs Tailscale and RustDesk and starts Tailscale sign-in.",
                   padding=(0, 8)).pack(anchor="w")
         actions = ttk.Frame(parent)
         actions.pack(anchor="w", pady=(4, 12))
@@ -199,7 +198,7 @@ class Vian:
         ttk.Label(parent, text="Allow remote control on this PC", font=("Segoe UI Semibold", 12)).pack(anchor="w")
         ttk.Label(parent, wraplength=690, justify="left", padding=(0, 6), text=(
             "On the home PC, open RustDesk and set a permanent password in Settings → Security. "
-            "Then select the laptop here. VIAN configures RustDesk to accept connections from that device."
+            "Then select the laptop here. Desk to Desk configures RustDesk to accept connections from that device."
         )).pack(anchor="w")
         peer = ttk.Frame(parent)
         peer.pack(anchor="w", pady=(4, 10))
@@ -215,7 +214,7 @@ class Vian:
         self.update_button = ttk.Button(options, text="Check for updates",
                                         command=lambda: self.check_for_updates(manual=True))
         self.update_button.pack(side="left")
-        ttk.Label(options, text=f"VIAN {VERSION}", padding=(8, 0)).pack(side="left")
+        ttk.Label(options, text=f"Desk to Desk {VERSION}", padding=(8, 0)).pack(side="left")
         ttk.Label(parent, textvariable=self.update_status, wraplength=690).pack(anchor="w")
 
     def check_for_updates(self, *, manual=False):
@@ -239,11 +238,11 @@ class Vian:
                 if manual:
                     self.update_status.set("You’re running the newest available installer version.")
                 return
-            self.update_status.set(f"VIAN {update.version} is available.")
+            self.update_status.set(f"Desk to Desk {update.version} is available.")
             if messagebox.askyesno(
-                    "Update VIAN",
-                    f"VIAN {update.version} is available on GitHub. Download it and open Windows Setup?\n\n"
-                    "VIAN will close to let Setup run. Your paired PCs, sync jobs, and files will stay in place.",
+                    "Update Desk to Desk",
+                    f"Desk to Desk {update.version} is available on GitHub. Download it and open Windows Setup?\n\n"
+                    "Desk to Desk will close to let Setup run. Your paired PCs, sync jobs, and files will stay in place.",
                     parent=self.window):
                 self.download_update(update)
 
@@ -251,7 +250,7 @@ class Vian:
 
     def download_update(self, update):
         self.update_button.state(["disabled"])
-        self.update_status.set(f"Downloading VIAN {update.version}…")
+        self.update_status.set(f"Downloading Desk to Desk {update.version}…")
 
         def downloaded(installer, error):
             self.update_button.state(["!disabled"])
@@ -344,10 +343,10 @@ class Vian:
             self.setup_status.set("Select your laptop from the Tailscale device list first.")
             return
         if not messagebox.askyesno(
-            "Configure VIAN host",
+            "Configure Desk to Desk host",
             f"Allow remote control from {self.setup_peer.get()}?\n\n"
             "Confirm you have already set a permanent password in RustDesk. "
-            "VIAN will set password-only approval and replace RustDesk’s IP allowlist with this laptop.",
+            "Desk to Desk will set password-only approval and replace RustDesk’s IP allowlist with this laptop.",
             parent=self.window,
         ):
             return
@@ -482,7 +481,7 @@ class Vian:
         try:
             return action()
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-            messagebox.showerror("VIAN", str(error), parent=self.window)
+            messagebox.showerror("Desk to Desk", str(error), parent=self.window)
         return None
 
     def start(self):
@@ -674,7 +673,7 @@ class Vian:
 
     def run_file_action(self, pending, action, success):
         if self.file_operation:
-            messagebox.showinfo("VIAN", "A file operation is already in progress.", parent=self.window)
+            messagebox.showinfo("Desk to Desk", "A file operation is already in progress.", parent=self.window)
             return
         self.file_operation = True
         self.status.set(pending)
@@ -684,7 +683,7 @@ class Vian:
             description = success(value) if callable(success) and not error else success
             self.status.set(error or description)
             if error:
-                messagebox.showerror("VIAN", error, parent=self.window)
+                messagebox.showerror("Desk to Desk", error, parent=self.window)
 
         self.background(lambda _: action(), finish)
 
@@ -693,7 +692,7 @@ class Vian:
         if absolute.resolve() != absolute or ctypes.windll.kernel32.GetDriveTypeW(absolute.anchor) not in (2, 3):
             raise ValueError("Choose a regular file or folder on a local hard drive or USB drive.")
         if absolute == USER_ROOT or USER_ROOT in absolute.parents or absolute in USER_ROOT.parents:
-            raise ValueError("Choose a project outside VIAN’s application files.")
+            raise ValueError("Choose a project outside Desk to Desk’s application files.")
         if not absolute.exists():
             raise ValueError("That file or folder is no longer available.")
         single = absolute.is_file()
@@ -831,7 +830,7 @@ class Vian:
         if folder.resolve() != folder or ctypes.windll.kernel32.GetDriveTypeW(folder.anchor) not in (2, 3):
             raise ValueError("Choose a regular local project folder.")
         if folder == USER_ROOT or USER_ROOT in folder.parents or folder in USER_ROOT.parents:
-            raise ValueError("Choose a project outside VIAN’s application files.")
+            raise ValueError("Choose a project outside Desk to Desk’s application files.")
         if not self.tailnet_choices:
             raise ValueError("Connect Tailscale on both PCs and refresh devices in Setup.")
         peer = self.pick_tailnet_peer("Make folder accessible")
@@ -956,7 +955,7 @@ class Vian:
 
     def alert_conflict(self):
         if not self.stopping.is_set():
-            messagebox.showwarning("VIAN sync conflict", "Both copies changed. The versions were preserved. "
+            messagebox.showwarning("Desk to Desk sync conflict", "Both copies changed. The versions were preserved. "
                                    "Open the sync folder to review them.", parent=self.window)
 
     def exit(self):
@@ -974,7 +973,7 @@ if __name__ == "__main__":
         if mutex:
             kernel.CloseHandle(mutex)
         application.withdraw()
-        messagebox.showinfo("VIAN", "VIAN is already running or could not open its session.")
+        messagebox.showinfo("Desk to Desk", "Desk to Desk is already running or could not open its session.")
         sys.exit(1)
     try:
         vian = Vian(application)
@@ -987,4 +986,4 @@ if __name__ == "__main__":
         try:
             subprocess.Popen([str(installer)], cwd=installer.parent)
         except OSError as error:
-            messagebox.showerror("VIAN Update", f"Couldn’t start the installer. You can open it here:\n{installer}\n\n{error}")
+            messagebox.showerror("Desk to Desk Update", f"Couldn’t start the installer. You can open it here:\n{installer}\n\n{error}")
