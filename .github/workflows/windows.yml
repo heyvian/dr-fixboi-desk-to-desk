@@ -20,16 +20,16 @@ jobs:
       - name: Smoke test the packaged runtime and sync engine
         shell: pwsh
         run: |
-          Expand-Archive dist/Dr-FixBoi-Drive-Link-Windows-x64.zip -DestinationPath check
-          Set-Location 'check/Dr. FixBoi Drive Link'
+          Expand-Archive dist/VIAN-Windows-x64.zip -DestinationPath check
+          Set-Location 'check/Dr. FixBoi VIAN'
           & ./python/python.exe -c 'import tkinter; root = tkinter.Tk(); root.destroy(); import drive_link'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./syncthing.exe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test two isolated Windows sync peers
         shell: pwsh
-        run: python tests/sync_integration.py "./check/Dr. FixBoi Drive Link/syncthing.exe"
+        run: python tests/sync_integration.py "./check/Dr. FixBoi VIAN/syncthing.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: Dr-FixBoi-Drive-Link-Windows-x64
-          path: dist/Dr-FixBoi-Drive-Link-Windows-x64.zip
+          name: VIAN-Windows-x64
+          path: dist/VIAN-Windows-x64.zip

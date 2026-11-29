@@ -1,5 +1,6 @@
 import argparse
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
@@ -7,6 +8,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine import Engine
+from file_copy import copy_into, snapshot
 from mirror import Mirror, drive_identity, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc
 
@@ -104,10 +106,53 @@ with tempfile.TemporaryDirectory() as directory:
         conflict_copies = list(left_folder.glob("*.sync-conflict-*")) + list(right_folder.glob("*.sync-conflict-*"))
         assert {left_file.read_text(), conflict_copies[0].read_text()} == {"left edit", "right edit"}
         print("folder structure, reconnect and simultaneous save conflict passed", flush=True)
+
+        snapshot_id = "fixboi-" + "c" * 24
+        snapshot_label = encode_label("Laptop", "Projects (E)", ["Portfolio"], False, copy=True)
+        snapshot_source, snapshot_stage = root / "copy-project", root / "copy-stage"
+        (snapshot_source / "textures").mkdir(parents=True)
+        (snapshot_source / "textures" / "asset.txt").write_text("original texture")
+        (snapshot_source / "Project.3dm").write_text("initial snapshot")
+        (snapshot_source / ".stignore").write_text("local app metadata")
+        snapshot(snapshot_source, snapshot_stage)
+        (snapshot_source / "Project.3dm").write_text("later original edit")
+        left.share(snapshot_id, snapshot_label, snapshot_stage, [right_id], mode="sendonly")
+        offered = until(lambda: (right.call("cluster/pending/folders") or {}).get(snapshot_id))
+        offered_label = offered["offeredBy"][left_id]["label"]
+        assert offered_label.startswith("VIAN Copy ")
+        parts, single = decode_label(offered_label)
+        target = mirror_path(root / "copies", parts, single, copy=True)
+        right.share(snapshot_id, offered_label, target, [left_id], mode="receiveonly")
+        until(lambda: (target / "Project.3dm").exists() and (target / "textures" / "asset.txt").exists())
+        assert (target / "Project.3dm").read_text() == "initial snapshot"
+        assert not (target / ".stignore").exists()
+        (target / "Project.3dm").write_text("recipient edit")
+        right.call("db/scan", "POST", folder=snapshot_id)
+        assert (snapshot_stage / "Project.3dm").read_text() == "initial snapshot"
+        assert (snapshot_source / "Project.3dm").read_text() == "later original edit"
+        left.call(f"config/folders/{snapshot_id}", "DELETE")
+        right.call(f"config/folders/{snapshot_id}", "DELETE")
+        assert (target / "Project.3dm").read_text() == "recipient edit"
+        local = root / "local-copy"
+        local.mkdir()
+        saved = copy_into(target / "Project.3dm", local)
+        assert saved.read_text() == "recipient edit"
+        try:
+            copy_into(snapshot_source / "Project.3dm", local)
+        except ValueError:
+            assert saved.read_text() == "recipient edit"
+        else:
+            raise AssertionError("Copy overwrote the destination")
+        print("one-time folder copy, independent edits, finishing, and no-clobber local copies passed", flush=True)
     finally:
         for engine in (left, right):
             if engine.process and engine.process.poll() is None:
                 try:
                     engine.call("system/shutdown", "POST")
-                finally:
-                    engine.process.wait(timeout=10)
+                    engine.process.wait(timeout=15)
+                except (OSError, ValueError, subprocess.TimeoutExpired):
+                    # The assertions above already exercised peer behavior. Contain test processes
+                    # even when Syncthing is still flushing its database on a busy runner.
+                    if engine.process.poll() is None:
+                        engine.process.kill()
+                        engine.process.wait(timeout=5)

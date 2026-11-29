@@ -30,17 +30,20 @@ def volume_name(path):
     return f"{name or 'Drive'} ({drive.anchor[0]})"
 
 
-def encode_label(computer, volume, components, single):
+def encode_label(computer, volume, components, single, *, copy=False):
     parts = (computer, volume, *components)
     if len(parts) < 3 or not all(map(safe_component, parts)):
         raise ValueError("Choose a file or folder with a Windows-compatible name below the drive root.")
-    return PREFIX + json.dumps([*parts, single], ensure_ascii=False, separators=(",", ":"))
+    prefix = "VIAN Copy " if copy else PREFIX
+    return prefix + json.dumps([*parts, single], ensure_ascii=False, separators=(",", ":"))
 
 
 def decode_label(label):
-    if not isinstance(label, str) or not label.startswith(PREFIX):
-        raise ValueError("Only folders offered by Drive Link are supported.")
-    values = json.loads(label[len(PREFIX):])
+    prefixes = ("VIAN Copy ", PREFIX)
+    prefix = next((item for item in prefixes if isinstance(label, str) and label.startswith(item)), None)
+    if prefix is None:
+        raise ValueError("Only folders offered by VIAN are supported.")
+    values = json.loads(label[len(prefix):])
     if not isinstance(values, list) or len(values) < 4 or type(values[-1]) is not bool:
         raise ValueError("Invalid share label.")
     if not all(map(safe_component, values[:-1])):
@@ -48,12 +51,12 @@ def decode_label(label):
     return values[:-1], values[-1]
 
 
-def mirror_path(base, components, single):
+def mirror_path(base, components, single, *, copy=False):
     # Existing parents may redirect outside the library on Windows via a junction.
     base = Path(base).resolve()
     parent = base.joinpath(*(components[:-1] if single else components))
     if single:
-        parent /= components[-1] + " - sync"
+        parent /= components[-1] + (" - copy" if copy else " - sync")
     if parent.resolve() != parent or base not in parent.parents:
         raise ValueError("The mirrored path would leave the sync library or traverse a link.")
     return parent

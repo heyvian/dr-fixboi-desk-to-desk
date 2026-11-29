@@ -36,7 +36,7 @@ def build(downloads, output):
     syncthing = download(SYNCTHING_URL, SYNCTHING_SHA256, downloads / "syncthing.zip")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temporary:
-        application = Path(temporary) / "Dr. FixBoi Drive Link"
+        application = Path(temporary) / "Dr. FixBoi VIAN"
         application.mkdir()
         with tarfile.open(python) as archive:
             archive.extractall(application, filter="data")
@@ -46,10 +46,12 @@ def build(downloads, output):
                 target = "Syncthing-LICENSE.txt" if name == "LICENSE.txt" else name
                 (application / target).write_bytes(archive.read(f"{SYNCTHING_NAME}/{name}"))
         for name in ["README.md", "Launch.cmd", "LiveShare.ps1", "drive_link.py", "engine.py", "mirror.py", "paths.py",
-                     "remote_desktop.py"]:
+                     "remote_desktop.py", "windows_setup.py", "file_copy.py", "ConfigureRustDesk.ps1",
+                     "Install VIAN.cmd", "install_vian.py"]:
             shutil.copyfile(SOURCE / name, application / name)
-        launch = application / "Launch.cmd"
-        launch.write_bytes(launch.read_text().replace("\n", "\r\n").encode("ascii"))
+        for filename in ("Launch.cmd", "Install VIAN.cmd"):
+            launcher = application / filename
+            launcher.write_bytes(launcher.read_text().replace("\n", "\r\n").encode("ascii"))
         archive_name = shutil.make_archive(str(output.with_suffix("")), "zip", application.parent, application.name)
         print(archive_name)
 
@@ -59,6 +61,6 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--downloads", type=Path, default=SOURCE / ".downloads")
-    parser.add_argument("--output", type=Path, default=SOURCE / "dist" / "Dr-FixBoi-Drive-Link-Windows-x64.zip")
+    parser.add_argument("--output", type=Path, default=SOURCE / "dist" / "VIAN-Windows-x64.zip")
     args = parser.parse_args()
     build(args.downloads, args.output)

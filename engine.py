@@ -15,7 +15,8 @@ import xml.etree.ElementTree as ET
 
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
-PRODUCT = "Dr. FixBoi®’s Drive Link"
+PRODUCT = "Dr. FixBoi®’s VIAN"
+VERSION = "0.3.0"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
 
@@ -73,9 +74,12 @@ class Engine:
             return self.call("system/status")["myID"]
         except (OSError, ValueError):
             pass
+        arguments = [str(self.executable), "serve", "--home", str(self.home), "--no-browser", "--no-upgrade"]
+        if isolated:
+            arguments.append("--no-restart")
         with (self.home / "launcher.log").open("ab") as log:
             self.process = subprocess.Popen(
-                [str(self.executable), "serve", "--home", str(self.home), "--no-browser", "--no-upgrade"],
+                arguments,
                 stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                 creationflags=flags | (subprocess.DETACHED_PROCESS if os.name == "nt" else 0),
                 start_new_session=os.name != "nt",
@@ -106,7 +110,7 @@ class Engine:
     def pair(self, device_id, name, addresses=None):
         device_id = device_id.strip().upper()
         if not DEVICE_ID.fullmatch(device_id):
-            raise ValueError("Copy the complete Device ID from Drive Link on the other PC.")
+            raise ValueError("Copy the complete sync Device ID from VIAN on the other PC.")
         if any(device["deviceID"] == device_id for device in self.call("config/devices")):
             raise ValueError("This device ID is already in your list.")
         device = self.call("config/defaults/device")
@@ -114,10 +118,12 @@ class Engine:
                       introducer=False, addresses=addresses or ["dynamic"])
         self.call(f"config/devices/{device_id}", "PUT", device)
 
-    def share(self, share_id, label, root, peer_ids, file_name=None):
+    def share(self, share_id, label, root, peer_ids, file_name=None, *, mode="sendreceive"):
         if not SHARE_ID.fullmatch(share_id) or not peer_ids or any(
                 not DEVICE_ID.fullmatch(peer) for peer in peer_ids):
             raise ValueError("Select at least one paired PC.")
+        if mode not in {"sendreceive", "sendonly", "receiveonly"}:
+            raise ValueError("Unknown transfer mode.")
         root = Path(root)
         folders = self.call("config/folders")
         for folder in folders:
@@ -133,7 +139,7 @@ class Engine:
                 ignore.write(rules)
         folder = self.call("config/defaults/folder")
         folder.update(
-            id=share_id, label=label, path=str(root), type="sendreceive",
+            id=share_id, label=label, path=str(root), type=mode,
             devices=[{"deviceID": peer} for peer in peer_ids],
             fsWatcherEnabled=True, fsWatcherDelayS=2, rescanIntervalS=60,
             ignorePerms=True, maxConflicts=-1,

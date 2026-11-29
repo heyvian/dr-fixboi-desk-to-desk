@@ -1,0 +1,66 @@
+param(
+    [Parameter(Mandatory)][string]$RustDesk,
+    [Parameter(Mandatory)][string]$PeerAddress,
+    [Parameter(Mandatory)][string]$LocalAddress,
+    [Parameter(Mandatory)][string]$ResultFile
+)
+$ErrorActionPreference = 'Stop'
+
+function Read-Option([string]$Name) {
+    $stdout = [IO.Path]::GetTempFileName()
+    try {
+        $capture = @{
+            FilePath = $RustDesk
+            ArgumentList = @('--option', $Name)
+            NoNewWindow = $true
+            Wait = $true
+            PassThru = $true
+            RedirectStandardOutput = $stdout
+        }
+        $process = Start-Process @capture
+        if ($process.ExitCode -ne 0) { throw "RustDesk could not read $Name." }
+        return ([string](Get-Content -LiteralPath $stdout -Raw)).Trim()
+    } finally {
+        Remove-Item -LiteralPath $stdout -Force
+    }
+}
+
+function Set-Option([string]$Name, [string]$Value) {
+    $process = Start-Process -FilePath $RustDesk -ArgumentList @('--option', $Name, $Value) -NoNewWindow -Wait -PassThru
+    if ($process.ExitCode -ne 0 -or (Read-Option $Name) -ne $Value) {
+        throw "RustDesk did not apply $Name. Check that its installed service is running and settings are unlocked."
+    }
+}
+
+try {
+    $local = Get-NetIPAddress -IPAddress $LocalAddress -AddressFamily IPv4
+    if ($local.InterfaceAlias -notlike 'Tailscale*') { throw 'Connect the Tailscale adapter before configuring the host.' }
+    $ruleName = 'DrFixBoi-VIAN-RustDesk'
+    if ((Read-Option 'direct-server') -eq 'Y') { Set-Option 'direct-server' 'N' }
+    Set-Option 'whitelist' $PeerAddress
+    Set-Option 'approve-mode' 'password'
+    Set-Option 'verification-method' 'use-permanent-password'
+    Set-Option 'direct-access-port' '21118'
+    if (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue) {
+        Remove-NetFirewallRule -Name $ruleName
+    }
+    $firewall = @{
+        Name = $ruleName
+        DisplayName = 'VIAN RustDesk over Tailscale'
+        Program = $RustDesk
+        Direction = 'Inbound'
+        Action = 'Allow'
+        Protocol = 'TCP'
+        LocalPort = 21118
+        LocalAddress = $LocalAddress
+        RemoteAddress = $PeerAddress
+        InterfaceAlias = $local.InterfaceAlias
+        Profile = 'Any'
+    }
+    New-NetFirewallRule @firewall | Out-Null
+    Set-Option 'direct-server' 'Y'
+    'OK' | Set-Content -LiteralPath $ResultFile -Encoding UTF8
+} catch {
+    $_.Exception.Message | Set-Content -LiteralPath $ResultFile -Encoding UTF8
+    exit 1
+}

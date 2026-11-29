@@ -6,7 +6,7 @@ if exist "%~dp0python\pythonw.exe" (
 )
 where py >nul 2>nul
 if errorlevel 1 (
-    echo Use the complete Drive Link ZIP, or install Python 3.12 or newer with Tk.
+    echo Use the complete VIAN ZIP, or install Python 3.12 or newer with Tk.
     pause
     exit /b 1
 )

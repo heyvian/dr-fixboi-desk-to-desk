@@ -1,0 +1,187 @@
+"""Install and initialize the Windows tools managed by VIAN."""
+
+import base64
+import ctypes
+from ctypes import wintypes
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+import webbrowser
+
+TAILSCALE_MSI = (
+    "https://pkgs.tailscale.com/stable/tailscale-setup-1.104.7-amd64.msi",
+    "676b5b32fdd1aeaee90d8e8f38e222635b216fbdfbf877bf01cb1d7cda330ec5",
+)
+RUSTDESK_MSI = (
+    "https://github.com/rustdesk/rustdesk/releases/download/1.5.3/rustdesk-1.5.3-x86_64.msi",
+    "27f6bfb48a93d524860dd7f4a79e349be14b6dc71295746cf132a060ba4869c8",
+)
+
+
+def installed_executable(app, name):
+    for variable in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"):
+        if directory := os.environ.get(variable):
+            candidate = Path(directory) / app / name
+            if candidate.is_file():
+                return candidate
+    return None
+
+
+def system_binary(*parts):
+    return Path(os.environ["SystemRoot"]) / "System32" / Path(*parts)
+
+
+class ShellExecution(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD), ("fMask", wintypes.ULONG), ("hwnd", wintypes.HWND),
+        ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+        ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+        ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+        ("dwHotKey", wintypes.DWORD), ("hIcon", wintypes.HANDLE), ("hProcess", wintypes.HANDLE),
+    ]
+
+
+def run_elevated(path, arguments):
+    shell = ctypes.WinDLL("shell32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    shell.ShellExecuteExW.argtypes = [ctypes.POINTER(ShellExecution)]
+    shell.ShellExecuteExW.restype = wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    # NOCLOSEPROCESS and NOASYNC are needed for a worker thread waiting on the installer.
+    info = ShellExecution(cbSize=ctypes.sizeof(ShellExecution), fMask=0x140,
+                          lpVerb="runas", lpFile=str(path),
+                          lpParameters=subprocess.list2cmdline(arguments), nShow=0)
+    if not shell.ShellExecuteExW(ctypes.byref(info)):
+        error = ctypes.get_last_error()
+        if error == 1223:
+            raise OSError("Windows administrator approval was cancelled.")
+        raise ctypes.WinError(error)
+    if not info.hProcess:
+        raise OSError("Windows did not return an installer process.")
+    try:
+        if kernel.WaitForSingleObject(info.hProcess, 0xFFFFFFFF) != 0:
+            raise ctypes.WinError(ctypes.get_last_error())
+        exit_code = wintypes.DWORD()
+        if not kernel.GetExitCodeProcess(info.hProcess, ctypes.byref(exit_code)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return exit_code.value
+    finally:
+        kernel.CloseHandle(info.hProcess)
+
+
+def download_installer(source, destination):
+    url, expected_digest = source
+    digest = sha256()
+    count = 0
+    with urlopen(Request(url, headers={"User-Agent": "Dr-FixBoi-VIAN"}), timeout=30) as response:
+        with destination.open("xb") as target:
+            while chunk := response.read(256 * 1024):
+                count += len(chunk)
+                if count > 150 * 1024**2:
+                    raise ValueError("The installer download was larger than expected.")
+                target.write(chunk)
+                digest.update(chunk)
+    if digest.hexdigest() != expected_digest:
+        raise ValueError("The installer did not match the official release checksum.")
+
+
+def install_tools(update):
+    packages = [
+        ("Tailscale", "tailscale.exe", TAILSCALE_MSI, ["TS_NOLAUNCH=1"]),
+        ("RustDesk", "rustdesk.exe", RUSTDESK_MSI, []),
+    ]
+    for app, binary, source, options in packages:
+        if installed_executable(app, binary):
+            continue
+        with tempfile.TemporaryDirectory(prefix="vian-install-") as temporary:
+            installer = Path(temporary) / (app + ".msi")
+            update(f"Downloading {app} from its publisher…")
+            download_installer(source, installer)
+            update(f"Installing {app} · approve the Windows administrator prompt")
+            code = run_elevated(system_binary("msiexec.exe"),
+                                ["/i", str(installer), "/qn", "/norestart", *options])
+            if code in (1641, 3010):
+                raise OSError(f"{app} installed. Restart Windows, then reopen VIAN to continue setup.")
+            if code != 0:
+                raise OSError(f"{app} installer returned Windows error {code}. Reopen setup to retry.")
+        if not installed_executable(app, binary):
+            raise OSError(f"VIAN could not find {app} after installation.")
+
+
+def read_tailnet():
+    binary = installed_executable("Tailscale", "tailscale.exe")
+    if binary is None:
+        raise ValueError("Use Install and connect in Setup first.")
+    result = subprocess.run([str(binary), "status", "--json"], capture_output=True, timeout=8,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    if not result.stdout:
+        raise ValueError("Tailscale couldn’t report its status. Try Install and connect again.")
+    status = json.loads(result.stdout)
+    if not isinstance(status, dict):
+        raise ValueError("Tailscale returned an unexpected status.")
+    return status
+
+
+def official_login_url(line):
+    for word in line.split():
+        try:
+            address = urlsplit(word)
+        except ValueError:
+            continue
+        if address.scheme == "https" and address.netloc == "login.tailscale.com" and address.path.startswith("/a/"):
+            return word
+    return None
+
+
+def connect_tailscale(update):
+    binary = installed_executable("Tailscale", "tailscale.exe")
+    if binary is None:
+        raise ValueError("Tailscale is missing. Use Install and connect in Setup.")
+    try:
+        connected = read_tailnet().get("BackendState") == "Running"
+    except ValueError:
+        connected = False
+    if not connected:
+        update("Connecting Tailscale · finish sign-in in your browser if prompted")
+        with subprocess.Popen([str(binary), "up", "--timeout=3m"], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, errors="replace",
+                              creationflags=subprocess.CREATE_NO_WINDOW) as command:
+            login_opened = False
+            for line in command.stdout:
+                if not login_opened and (url := official_login_url(line)):
+                    login_opened = True
+                    webbrowser.open(url)
+        if command.returncode != 0 or read_tailnet().get("BackendState") != "Running":
+            raise ValueError("Tailscale is still disconnected. Finish sign-in, then retry setup.")
+    if tray := installed_executable("Tailscale", "tailscale-ipn.exe"):
+        subprocess.Popen([str(tray)], cwd=tray.parent)
+    return read_tailnet()
+
+
+def start_rustdesk():
+    binary = installed_executable("RustDesk", "rustdesk.exe")
+    if binary is None:
+        raise ValueError("Install RustDesk from VIAN Setup first.")
+    subprocess.Popen([str(binary)], cwd=binary.parent)
+
+
+def powershell_arguments(source, values):
+    quoted = ["'" + str(value).replace("'", "''") + "'" for value in values]
+    command = "& {\n" + source + "\n} " + " ".join(quoted)
+    encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
+    return ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+
+
+def elevated_script(name, values):
+    script = Path(__file__).with_name(name).read_text(encoding="utf-8")
+    return run_elevated(system_binary("WindowsPowerShell", "v1.0", "powershell.exe"),
+                        powershell_arguments(script, values))

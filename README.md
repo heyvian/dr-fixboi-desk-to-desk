@@ -1,51 +1,45 @@
-# Dr. FixBoi®’s Drive Link
+# Dr. FixBoi®’s VIAN
 
-Connect to your Windows desktop from the Remote Desktop tab, browse drives, and sync selected Rhino projects between your PCs. The home PC works from its own disk while completed saves travel back to the laptop.
+**VPN · I/O · API · NAT**
 
-## Try it on two PCs
+VIAN is a Windows app for connecting your PCs, launching remote desktop sessions, and managing project files on local, portable, and shared drives.
 
-1. Extract the Windows x64 ZIP to a permanent folder on each computer. Double-click **Launch.cmd**. The ZIP contains its own Python and Syncthing runtimes.
-2. Under **Computers & sync**, copy each computer’s Device ID to the other computer using **Pair a computer…**. Compare the IDs on the two screens before pairing. Give the devices names such as **Home PC** and **Laptop**.
-3. On the laptop, use **Browse drives** to find a disposable copy of a Rhino file or project folder. Select it and choose **Sync selected file or folder…**, then select **Home PC**.
-4. On the home PC, open **Computers & sync** and double-click the invitation. Accept the suggested mirrored path. The default is under your user folder at **Drive Link\<source PC>\<original drive>\<original folders>**. A single file gets its own sync folder under the original parent path.
-5. Wait until the status says **Synced**. Open the home PC copy in Rhino, save a change, then wait until the laptop shows **Synced** and open its original to verify the update. Try the reverse direction too. For linked models and textures, select the project folder so relative paths stay together.
+## Install VIAN and connect your computers
 
-The window’s close button minimizes the launcher. Keep it running on the source PC when syncing an individual file. Syncthing continues folder transfers after **Exit launcher** until Windows signs out or shuts down. Reopen Drive Link after signing in. A single-file sync resumes from its last shared version when the source drive reconnects. For a whole project folder, reconnect the USB drive with the same letter so Syncthing can find its folder marker again.
+1. On both PCs, extract the complete Windows x64 ZIP and run **Install VIAN.cmd**. This installs VIAN for your Windows user and adds it to the Start menu. **Launch.cmd** opens the extracted copy directly.
+2. In **Setup**, choose **Install and connect**. VIAN checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and launches Windows Installer. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen VIAN afterward and choose **Install and connect** again.
+3. On the **home PC**, choose **Open RustDesk** in Setup and set a permanent password in RustDesk under **Settings → Security**. Then select the laptop in VIAN’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. VIAN sets RustDesk to use the permanent password, restricts its IP allowlist to the selected laptop, and enables Direct IP connections on TCP 21118. Keep the home PC awake.
+4. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while VIAN stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
 
-Two-way folder sync propagates renamed and deleted files. Syncthing keeps the five most recent versions of files replaced or deleted by a remote peer in the sync folder’s hidden **.stversions** directory. Single-file sync pauses if the original disappears. It resumes when the original returns. If both copies of a file change before they can be reconciled, the launcher shows a conflict. **Review conflict** opens the folders containing those versions. Choose your preferred version in File Explorer and copy it over the version you want to replace. For a preserved Syncthing conflict file, remove or archive the extra conflict file after you finish reviewing it. Drive Link does not track unsaved edits or detect when a file is merely open in Rhino.
+VIAN lets RustDesk and Tailscale handle your passwords and sign-in. No router port forwarding or separately rented relay is required for this configuration. Open RustDesk’s **Display** settings to turn on **Show displays as individual windows**. If the laptop has an external monitor, you can also enable **Use all my displays for the remote session**. The home PC needs an active second display for two independent remote screens, which can be a virtual display or an HDMI dummy adapter. See [RustDesk’s display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
 
-## Remote Desktop
+## Copy or sync project files
 
-Drive Link launches the free [RustDesk desktop client](https://rustdesk.com/docs/en/client/) to control the existing Windows desktop and its active displays. The stream opens in RustDesk’s window. Drive Link stays open for file access and sync.
+Use **Computers & sync** on each PC to copy its sync Device ID and add it on the other PC under **Pair a computer…**. The sync engine authenticates these IDs separately from the Tailscale connection. Pairing lets the computers exchange invitations. Each recipient must explicitly accept an invitation.
 
-1. Install RustDesk and [Tailscale](https://tailscale.com/docs/install/windows) on both PCs. On the home PC, use the installed RustDesk service and keep Windows awake while you are away.
-2. In RustDesk on the home PC, open **Settings → Security**. Set a strong permanent password and use password approval for unattended access. Enable **IP Whitelisting** and enter the laptop’s Tailscale IPv4 address, then enable **Direct IP access**. The default TCP port is **21118**. Restrict host access to the laptop’s Tailscale IP and keep the port off your public router. See the [RustDesk security settings](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#direct-server).
-3. On the laptop, open **Drive Link → Remote Desktop**. Enter the home PC’s Tailscale IPv4 address. If you changed the port, append it, for example **100.65.1.2:21119**. Choose **Connect** and enter your password in RustDesk. Drive Link checks the address against the local Tailscale peer list and saves the last address, while RustDesk handles authentication.
-4. To view multiple monitors, turn on **Show displays as individual windows** in RustDesk’s **Display** settings and use its monitor menu. On a laptop with an external display, try **Use all my displays for the remote session**. See [RustDesk display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
-5. Start with one screen and see how Rhino feels. Try hardware codec support in RustDesk’s **General** settings on both machines if available, then add the second display. Actual latency and frame rate depend on the GPUs, display resolutions, and whether Tailscale establishes a direct or relayed path.
+- **Sync selected file or folder** keeps both copies current. Pick the item in **Browse drives**, choose the PCs, and accept the invitation on each destination. The suggested destination preserves the source PC name, drive label, and folder hierarchy. Choose your own parent folder when accepting if you prefer to store it on another local or portable drive.
+- **Copy once to PC** sends a snapshot of the selection. You can work from the copy as soon as the destination has it. Subsequent edits on either PC stay with that copy. Use **Stop sync / Finish copy…** to remove the completed transfer from VIAN. Finishing on the sending PC removes its temporary snapshot while keeping the source file and the copies already received.
+- **Copy to this PC** copies the selection to a folder you choose. This works with local files and files you are browsing through a live share. VIAN leaves existing destination files in place.
+- **Stop sync / Finish copy…** also stops an ongoing sync job and keeps existing files on both PCs.
 
-If RustDesk cannot connect, run **Test-NetConnection 100.65.1.2 -Port 21118** from the laptop, substituting the home PC’s address and port. If it fails, check RustDesk’s Direct IP setting, Windows Firewall, and your tailnet access rules. If the connection works but the second monitor window stalls when launched from Drive Link, connect to the same Tailscale address from RustDesk’s own main window to isolate launcher-specific behavior.
+On a fresh install, the default transfer library is the **VIAN** folder in your Windows user folder. An existing Drive Link library and its sync state carry over. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
 
-## Live file access
+Save in Rhino on the home PC and VIAN updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and VIAN resumes. Keep VIAN running on the original PC for single-file sync. Closing its window minimizes it. For whole folders, the sync engine can continue while VIAN exits. Reopen VIAN after signing back into Windows, and reconnect USB folders with their original drive letter.
 
-Live access opens a writable SMB folder share. The files stay on the source drive and file operations depend on the connection. You can use the share from Rhino while streaming the home PC through the Remote Desktop tab.
+Folder sync propagates renames and deletions. The sync engine retains up to five versions of files replaced or deleted by a remote peer in the hidden **.stversions** folder. If both copies change before syncing, VIAN preserves both versions and flags a conflict. **Review conflict** opens the files so you can pick which version to keep. Unsaved edits and merely having Rhino open do not trigger a conflict alert.
 
-1. Connect both PCs to your Tailscale network. On the PC holding the files, pick a project folder and have the name of a specific Windows account that can read and write it. Use a regular password for Windows network authentication.
-2. On the source PC, select the folder in **Browse drives** and choose **Make folder accessible…**. Enter a share name, the Windows account, and the destination’s Tailscale IPv4. Approve the Windows administrator prompt. The PowerShell window prints the share address. If you prefer to run the helper manually, open Windows PowerShell as administrator and use your own values:
+## Give Rhino direct access to a folder
 
-   ~~~powershell
-   .\LiveShare.ps1 -Folder 'E:\Studio' -Name 'Studio' -Account 'LAPTOP\Alex' -PeerAddress '100.65.1.2'
-   ~~~
+1. On the source PC, select a folder in **Browse drives** and choose **Make folder accessible…**. Select the destination PC and enter a share name and a Windows account from the source PC that has permission to write there. Approve the Windows administrator prompt.
+2. VIAN creates a writable Windows share configured to require SMB encryption and adds a firewall allow rule scoped to that Tailscale peer. VIAN copies the share address to your clipboard. Existing firewall rules still apply.
+3. Paste the address into **Live access** on the other PC. Choose **Browse in VIAN**, **Open in File Explorer**, or **Map a drive letter**. If Windows needs credentials, first open it in File Explorer and sign in with the source PC’s Windows account and password. Once it is mapped, select the drive in Rhino’s **File → Open**.
+4. To retire a share, remove it from Windows Computer Management under **Shared Folders → Shares**, then remove its **VIAN** firewall rule in Windows Defender Firewall with Advanced Security.
 
-   The peer address is the Tailscale IPv4 of the computer that should connect. The script creates a writable share requiring SMB encryption and adds a Windows Firewall allow rule for that Tailscale peer. Existing Windows Firewall rules still apply. Avoid sharing folders with junctions to unrelated directories. Keep TCP 445 off your public router and restrict it in your Tailscale access policy to your paired machines.
-3. In Drive Link on the other PC, paste the printed share path into **Live access** and open it in Explorer. Use the source account credentials if Windows prompts. You can enter the same path in Rhino’s **File → Open**, or use **This PC → Map network drive** in Explorer to give it a letter.
-4. To retire this share on the source PC, run `Remove-SmbShare -Name Studio` and `Remove-NetFirewallRule -Name DrFixBoi-DriveLink-Studio` in elevated PowerShell.
+Both PCs and the source drive must stay online for live access. Share only folders you intend the other Windows account to access. Choose sync for a project that needs to stay workable while the source drive is disconnected.
 
-Sync uses Syncthing device identities and TLS, including when it uses an encrypted relay connection. Pairing does not grant file access. Each share needs a specific invitation and acceptance. The Syncthing control interface listens on loopback, and Drive Link keeps its credentials and sync state under your Windows user profile.
+## Build and verify
 
-## Build from source
-
-Use Python 3.12 or later and run `python package.py`. It verifies the SHA-256 hashes of the pinned Windows x64 runtime downloads and creates an unsigned ZIP in `dist`. The GitHub Actions workflow builds the package and checks the bundled Python/Tk and Syncthing on Windows.
+Use Python 3.12 or later and run `python package.py`. The builder verifies the pinned Windows x64 Python and Syncthing runtime archives and produces an unsigned ZIP in `dist`. The installer fetches the official Tailscale and RustDesk releases at setup time. The GitHub Actions workflow builds the ZIP, smoke-tests the Windows runtime, and exercises two isolated Syncthing peers.
 
 For local development on Windows, put `syncthing.exe` beside the Python source and run `python drive_link.py` with a Python installation that includes Tk.
 

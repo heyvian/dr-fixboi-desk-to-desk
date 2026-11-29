@@ -1,24 +1,27 @@
-"""Dr. FixBoi's Windows drive browser and sync launcher."""
+"""Dr. FixBoi’s VIAN desktop application."""
 
-import base64
 import ctypes
 import json
+import ntpath
 import os
 from pathlib import Path
 import queue
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
-import webbrowser
 
 from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT
+from file_copy import copy_into, next_copy_path, snapshot
 from mirror import Mirror, drive_identity, find_original, save_job, seed
 from paths import decode_label, encode_label, mirror_path, private_unc, volume_name
 import remote_desktop
+import windows_setup
 
 
 PURPLE = "#241139"
@@ -32,12 +35,17 @@ def drive_roots():
     return [Path(f"{chr(65 + index)}:\\") for index in range(26) if mask & (1 << index)]
 
 
-class DriveLink:
+class Vian:
     def __init__(self, window):
         self.window = window
         self.engine = Engine()
         self.job_root = USER_ROOT / "file-jobs"
-        self.library = Path.home() / "Drive Link"
+        previous_library = Path.home() / "Drive Link"
+        self.library = previous_library if previous_library.exists() else Path.home() / "VIAN"
+        self.tailnet_choices = {}
+        self.copy_state = {}
+        self.mirror_lock = threading.Lock()
+        self.file_operation = False
         self.folder = None
         self.paths = {}
         self.peers = {}
@@ -62,12 +70,17 @@ class DriveLink:
             self.desktop_profile = {}
         self.desktop_address = tk.StringVar(value=self.desktop_profile.get("address", ""))
         self.desktop_status = tk.StringVar()
+        self.setup_status = tk.StringVar(value="Install and connect once on each PC.")
+        self.setup_peer = tk.StringVar()
+        self.local_address = tk.StringVar(value="Tailscale address will appear here.")
         self.build()
         self.navigate()
         self.worker = threading.Thread(target=self.monitor, daemon=True)
         self.worker.start()
         self.window.protocol("WM_DELETE_WINDOW", self.window.iconify)
         self.window.after(100, self.start)
+        if windows_setup.installed_executable("Tailscale", "tailscale.exe"):
+            self.window.after(200, self.refresh_tailnet)
 
     def build(self):
         self.window.title(PRODUCT)
@@ -87,11 +100,16 @@ class DriveLink:
         banner.pack(fill="x")
         tk.Label(banner, text="✦  " + PRODUCT, bg=PURPLE, fg=ORANGE,
                  font=("Segoe UI Black", 21), anchor="w").pack(side="left")
-        ttk.Button(banner, text="Exit launcher", command=self.exit).pack(side="right")
+        tk.Label(banner, text="VPN  ·  I/O  ·  API  ·  NAT", bg=PURPLE, fg="#efdeee",
+                 font=("Consolas", 11)).pack(side="left", padx=18)
+        ttk.Button(banner, text="Exit VIAN", command=self.exit).pack(side="right")
         ttk.Label(self.window, textvariable=self.status, padding=(18, 6)).pack(fill="x")
-        tabs = ttk.Notebook(self.window)
+        self.tabs = tabs = ttk.Notebook(self.window)
         tabs.pack(fill="both", expand=True, padx=16, pady=(0, 10))
-        browse = ttk.Frame(tabs, padding=12)
+        setup = ttk.Frame(tabs, padding=18)
+        tabs.add(setup, text="Setup")
+        self.build_setup(setup)
+        self.browse_tab = browse = ttk.Frame(tabs, padding=12)
         sync = ttk.Frame(tabs, padding=12)
         live = ttk.Frame(tabs, padding=18)
         tabs.add(browse, text="Browse drives")
@@ -115,9 +133,11 @@ class DriveLink:
         browse_actions.pack(fill="x", pady=(9, 0))
         ttk.Button(browse_actions, text="Sync selected file or folder…", style="Action.TButton",
                    command=self.offer_selection).pack(side="left")
+        ttk.Button(browse_actions, text="Copy once to PC…",
+                   command=lambda: self.offer_selection(copy=True)).pack(side="left", padx=8)
         ttk.Button(browse_actions, text="Make folder accessible…", command=self.make_accessible).pack(
-            side="left", padx=8)
-        ttk.Button(browse_actions, text="Open", command=self.open_selection).pack(side="left")
+            side="left", padx=(0, 8))
+        ttk.Button(browse_actions, text="Copy to this PC…", command=self.copy_local_selection).pack(side="left")
         ttk.Label(browse_actions, textvariable=self.path_status).pack(side="left", padx=4)
 
         peers_bar = ttk.Frame(sync)
@@ -135,6 +155,7 @@ class DriveLink:
         sync_actions.pack(fill="x")
         ttk.Button(sync_actions, text="Accept invitation / Open local folder", command=self.sync_action).pack(side="left")
         ttk.Button(sync_actions, text="Review conflict", command=self.review_conflict).pack(side="left", padx=6)
+        ttk.Button(sync_actions, text="Stop sync / Finish copy…", command=self.stop_transfer).pack(side="left")
 
         ttk.Label(live, text="Open a live Windows share", font=("Segoe UI Semibold", 15)).pack(anchor="w")
         ttk.Label(live, text=("Use Make folder accessible on the PC that has the files. "
@@ -143,16 +164,167 @@ class DriveLink:
         self.live_path = tk.StringVar()
         ttk.Label(live, text=r"Share path   \\100.64.0.1\Project", padding=(0, 3)).pack(anchor="w")
         ttk.Entry(live, textvariable=self.live_path, width=60).pack(anchor="w")
-        ttk.Button(live, text="Open in File Explorer", style="Action.TButton",
-                   command=self.open_live).pack(anchor="w", pady=10)
-        ttk.Label(live, text="To give Rhino a drive letter, use File Explorer → This PC → Map network drive.",
-                  wraplength=675).pack(anchor="w")
+        live_actions = ttk.Frame(live)
+        live_actions.pack(anchor="w", pady=10)
+        ttk.Button(live_actions, text="Browse in VIAN", style="Action.TButton",
+                   command=lambda: self.open_live(browse=True)).pack(side="left")
+        ttk.Button(live_actions, text="Open in File Explorer", command=self.open_live).pack(side="left", padx=6)
+        ttk.Button(live_actions, text="Map a drive letter", command=self.map_live).pack(side="left")
+        self.live_status = tk.StringVar(value="Use the mapped drive in Rhino’s File → Open dialog.")
+        ttk.Label(live, textvariable=self.live_status, wraplength=675).pack(anchor="w")
+
+    def build_setup(self, parent):
+        ttk.Label(parent, text="Set up this PC", font=("Segoe UI Semibold", 15)).pack(anchor="w")
+        ttk.Label(parent, text="VIAN installs Tailscale and RustDesk and starts Tailscale sign-in.",
+                  padding=(0, 8)).pack(anchor="w")
+        actions = ttk.Frame(parent)
+        actions.pack(anchor="w", pady=(4, 12))
+        self.install_button = ttk.Button(actions, text="Install and connect", style="Action.TButton",
+                                         command=self.install_tools)
+        self.install_button.pack(side="left")
+        self.refresh_button = ttk.Button(actions, text="Refresh devices", command=self.refresh_tailnet)
+        self.refresh_button.pack(side="left", padx=6)
+        ttk.Button(actions, text="Open RustDesk", command=lambda: self.run(windows_setup.start_rustdesk)).pack(side="left")
+        ttk.Label(parent, textvariable=self.setup_status, wraplength=690).pack(anchor="w")
+        local = ttk.Frame(parent)
+        local.pack(anchor="w", pady=(6, 18))
+        ttk.Label(local, textvariable=self.local_address).pack(side="left")
+        ttk.Button(local, text="Copy my address", command=self.copy_local_address).pack(side="left", padx=8)
+
+        ttk.Label(parent, text="Allow remote control on this PC", font=("Segoe UI Semibold", 12)).pack(anchor="w")
+        ttk.Label(parent, wraplength=690, justify="left", padding=(0, 6), text=(
+            "On the home PC, open RustDesk and set a permanent password in Settings → Security. "
+            "Then select the laptop here. VIAN configures RustDesk to accept connections from that device."
+        )).pack(anchor="w")
+        peer = ttk.Frame(parent)
+        peer.pack(anchor="w", pady=(4, 10))
+        self.host_peer_menu = ttk.Combobox(peer, textvariable=self.setup_peer, state="readonly", width=36)
+        self.host_peer_menu.pack(side="left")
+        self.host_button = ttk.Button(peer, text="Configure this PC as host", command=self.configure_host)
+        self.host_button.pack(side="left", padx=6)
+        ttk.Label(parent, text="On the laptop, choose the home PC in Remote Desktop. Enter the password in RustDesk.",
+                  wraplength=690).pack(anchor="w")
+
+    def background(self, action, finished, status=None):
+        messages = queue.SimpleQueue()
+
+        def worker():
+            update = lambda text: messages.put(("progress", text))
+            try:
+                messages.put(("done", action(update)))
+            except Exception as error:
+                messages.put(("error", str(error) or type(error).__name__))
+
+        def poll():
+            while not messages.empty():
+                event, value = messages.get()
+                if event == "progress":
+                    if status is not None:
+                        status.set(value)
+                else:
+                    finished(value if event == "done" else None, value if event == "error" else None)
+                    return
+            self.window.after(100, poll)
+
+        threading.Thread(target=worker, daemon=True).start()
+        self.window.after(100, poll)
+
+    def enable_setup_buttons(self, enabled):
+        state = ["!disabled"] if enabled else ["disabled"]
+        for button in (self.install_button, self.refresh_button, self.host_button):
+            button.state(state)
+
+    def install_tools(self):
+        self.enable_setup_buttons(False)
+        self.setup_status.set("Checking installed tools…")
+
+        def install(update):
+            windows_setup.install_tools(update)
+            return windows_setup.connect_tailscale(update)
+
+        self.background(install, self.tailnet_finished, self.setup_status)
+
+    def refresh_tailnet(self):
+        self.enable_setup_buttons(False)
+        self.setup_status.set("Reading Tailscale devices…")
+        self.background(lambda _: windows_setup.read_tailnet(), self.tailnet_finished)
+
+    def tailnet_finished(self, status, error):
+        self.enable_setup_buttons(True)
+        try:
+            if error:
+                raise ValueError(error)
+            self.tailnet_choices = remote_desktop.tailnet_peers(status)
+            local = next(remote_desktop.tailnet_addresses(status.get("TailscaleIPs")), "")
+        except ValueError as problem:
+            self.setup_status.set(str(problem))
+            return
+        choices = list(self.tailnet_choices)
+        self.host_peer_menu.configure(values=choices)
+        self.desktop_peer_menu.configure(values=choices)
+        if len(choices) == 1:
+            self.setup_peer.set(choices[0])
+            self.desktop_peer.set(choices[0])
+            if not self.desktop_address.get():
+                self.desktop_address.set(self.tailnet_choices[choices[0]])
+        self.own_tailnet_address = local
+        self.local_address.set(f"This PC · {local}" if local else "No Tailscale IPv4 address available")
+        self.setup_status.set(f"Tailscale connected · {len(choices)} other device(s)")
+        self.update_desktop_status()
+
+    def copy_local_address(self):
+        if address := getattr(self, "own_tailnet_address", ""):
+            self.window.clipboard_clear()
+            self.window.clipboard_append(address)
+
+    def configure_host(self):
+        peer = self.tailnet_choices.get(self.setup_peer.get())
+        if not peer:
+            self.setup_status.set("Select your laptop from the Tailscale device list first.")
+            return
+        if not messagebox.askyesno(
+            "Configure VIAN host",
+            f"Allow remote control from {self.setup_peer.get()}?\n\n"
+            "Confirm you have already set a permanent password in RustDesk. "
+            "VIAN will set password-only approval and replace RustDesk’s IP allowlist with this laptop.",
+            parent=self.window,
+        ):
+            return
+
+        def configure(update):
+            status = windows_setup.read_tailnet()
+            remote_desktop.check_peer(status, peer)
+            local = next(remote_desktop.tailnet_addresses(status.get("TailscaleIPs")), None)
+            rustdesk = windows_setup.installed_executable("RustDesk", "rustdesk.exe")
+            if not local or not rustdesk:
+                raise ValueError("Complete Install and connect first.")
+            update("Configuring RustDesk · approve the Windows administrator prompt")
+            with tempfile.TemporaryDirectory(prefix="vian-host-") as temporary:
+                result = Path(temporary) / "result.txt"
+                code = windows_setup.elevated_script("ConfigureRustDesk.ps1", [rustdesk, peer, local, result])
+                detail = result.read_text(encoding="utf-8-sig").strip() if result.exists() else ""
+                if code or detail != "OK":
+                    raise OSError(detail or "Host setup did not complete. Open RustDesk and check its service.")
+            return f"Host configured · allowed laptop {peer}"
+
+        def finish(result, error):
+            self.enable_setup_buttons(True)
+            self.setup_status.set(error or result)
+
+        self.enable_setup_buttons(False)
+        self.background(configure, finish, self.setup_status)
 
     def build_desktop(self, parent):
         ttk.Label(parent, text="Connect to your home desktop", font=("Segoe UI Semibold", 15)).pack(anchor="w")
         ttk.Label(parent, text="RustDesk streams your existing Windows desktop over Tailscale.",
                   wraplength=680, padding=(0, 8)).pack(anchor="w")
-        ttk.Label(parent, text="Home PC Tailscale IPv4 address").pack(anchor="w", pady=(8, 4))
+        self.desktop_peer = tk.StringVar()
+        ttk.Label(parent, text="Home PC").pack(anchor="w", pady=(8, 4))
+        self.desktop_peer_menu = ttk.Combobox(parent, textvariable=self.desktop_peer, state="readonly", width=36)
+        self.desktop_peer_menu.pack(anchor="w")
+        self.desktop_peer_menu.bind("<<ComboboxSelected>>", lambda _: self.desktop_address.set(
+            self.tailnet_choices.get(self.desktop_peer.get(), "")))
+        ttk.Label(parent, text="Tailscale address").pack(anchor="w", pady=(8, 4))
         address = ttk.Entry(parent, textvariable=self.desktop_address, width=38)
         address.pack(anchor="w")
         address.bind("<Return>", lambda _: self.connect_desktop())
@@ -162,15 +334,13 @@ class DriveLink:
         self.desktop_connect = ttk.Button(buttons, text="Connect", style="Action.TButton", command=self.connect_desktop)
         self.desktop_connect.pack(side="left")
         ttk.Button(buttons, text="Select RustDesk…", command=self.select_rustdesk).pack(side="left", padx=8)
-        ttk.Button(buttons, text="Get RustDesk", command=lambda: webbrowser.open(
-            remote_desktop.RUSTDESK_DOWNLOAD)).pack(side="left")
+        ttk.Button(buttons, text="Refresh devices", command=self.refresh_tailnet).pack(side="left")
         self.update_desktop_status()
         ttk.Label(parent, textvariable=self.desktop_status, wraplength=675).pack(anchor="w", pady=(0, 16))
 
         ttk.Label(parent, text="On the home PC", font=("Segoe UI Semibold", 11)).pack(anchor="w")
         ttk.Label(parent, wraplength=680, justify="left", padding=(0, 4), text=(
-            "Install RustDesk, enable Direct IP access, and set a permanent password. "
-            "Under IP Whitelisting, enter the laptop’s Tailscale IPv4. Leave both PCs connected to Tailscale."
+            "Use Setup → Configure this PC as host and leave the PC awake."
         )).pack(anchor="w", pady=(0, 12))
         ttk.Label(parent, text="Multiple monitors", font=("Segoe UI Semibold", 11)).pack(anchor="w")
         ttk.Label(parent, wraplength=680, justify="left", padding=(0, 4), text=(
@@ -187,7 +357,7 @@ class DriveLink:
 
     def update_desktop_status(self):
         binary = self.rustdesk_path()
-        self.desktop_status.set(f"RustDesk found at {binary}" if binary else "Install RustDesk or select its executable.")
+        self.desktop_status.set(f"RustDesk found at {binary}" if binary else "Use Install and connect in the Setup tab.")
 
     def save_desktop_profile(self):
         self.desktop_profile_path.parent.mkdir(parents=True, exist_ok=True)
@@ -251,7 +421,7 @@ class DriveLink:
         try:
             return action()
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-            messagebox.showerror("Drive Link", str(error), parent=self.window)
+            messagebox.showerror("VIAN", str(error), parent=self.window)
         return None
 
     def start(self):
@@ -284,7 +454,10 @@ class DriveLink:
                     except ValueError:
                         continue
                     self.offers[share_id] = (peer, offered["label"], parts, single)
-                    rows[share_id] = (" › ".join(parts), "Invitation · double-click to accept")
+                    copy = offered["label"].startswith("VIAN Copy ")
+                    rows[share_id] = (" › ".join(parts),
+                                      "Copy invitation · double-click to accept" if copy else
+                                      "Sync invitation · double-click to accept")
                     break
             try:
                 self.file_status, self.conflicts = self.conflict_queue.get_nowait()
@@ -303,8 +476,13 @@ class DriveLink:
                     continue
                 status = self.engine.call("db/status", folder=folder["id"])
                 remotes = [device["deviceID"] for device in folder["devices"] if device["deviceID"] != self.device_id]
+                copy = folder["label"].startswith("VIAN Copy ")
                 if status["state"] != "idle":
                     label = status.get("error") or status["state"].capitalize()
+                elif self.copy_state.get(folder["id"]):
+                    label = "Copy complete"
+                elif not remotes:
+                    label = "No paired PCs for this transfer"
                 elif any(not connections.get(peer, {}).get("connected") for peer in remotes):
                     label = "Waiting for paired PC"
                 else:
@@ -315,13 +493,16 @@ class DriveLink:
                     elif status.get("needTotalItems", 0) or any(item.get("completion", 0) < 100 for item in progress):
                         label = "Transferring"
                     else:
-                        label = "Synced"
+                        label = "Copy complete" if copy else "Synced"
+                        if copy:
+                            self.copy_state[folder["id"]] = True
                 mirror_status = self.file_status.get(folder["id"])
                 if mirror_status and mirror_status != "Original and sync folder match":
                     label = mirror_status
                 rows[folder["id"]] = (" › ".join(parts), label)
             self.fill(self.sync_table, rows)
-            self.status.set(f"{socket.gethostname()}  ·  Sync engine running")
+            if not self.file_operation:
+                self.status.set(f"{socket.gethostname()}  ·  Sync engine running")
         except (OSError, ValueError, KeyError, TypeError) as error:
             self.status.set(f"Sync status unavailable · {error}")
         finally:
@@ -401,9 +582,9 @@ class DriveLink:
                                              parent=self.window):
             self.run(lambda: self.engine.call(f"config/devices/{device_id}", "DELETE"))
 
-    def choose_peers(self):
+    def choose_peers(self, copy=False):
         dialog = tk.Toplevel(self.window)
-        dialog.title("Sync to computers")
+        dialog.title("Copy to computers" if copy else "Sync to computers")
         dialog.transient(self.window)
         dialog.grab_set()
         options = {peer: tk.BooleanVar(value=len(self.peers) == 1) for peer in self.peers}
@@ -418,57 +599,164 @@ class DriveLink:
         self.window.wait_window(dialog)
         return selected_ids
 
-    def offer_selection(self):
+    def offer_selection(self, *, copy=False):
         path = self.paths.get(self.selected(self.browser))
         if path is None or not self.peers:
-            messagebox.showinfo("Sync", "Select a local file or folder and pair a destination PC first.", parent=self.window)
+            messagebox.showinfo("Send files", "Select a local file or folder and pair a destination PC first.",
+                                parent=self.window)
             return
-        peers = self.choose_peers()
+        peers = self.choose_peers(copy)
         if peers:
-            self.run(lambda: self.register_selection(path, peers))
+            self.run_file_action("Preparing copy…" if copy else "Preparing sync…",
+                                 lambda: self.register_selection(path, peers, copy=copy),
+                                 "Invitation sent")
 
-    def register_selection(self, path, peers):
+    def run_file_action(self, pending, action, success):
+        if self.file_operation:
+            messagebox.showinfo("VIAN", "A file operation is already in progress.", parent=self.window)
+            return
+        self.file_operation = True
+        self.status.set(pending)
+
+        def finish(value, error):
+            self.file_operation = False
+            description = success(value) if callable(success) and not error else success
+            self.status.set(error or description)
+            if error:
+                messagebox.showerror("VIAN", error, parent=self.window)
+
+        self.background(lambda _: action(), finish)
+
+    def register_selection(self, path, peers, *, copy=False):
         absolute = Path(os.path.abspath(path))
         if absolute.resolve() != absolute or ctypes.windll.kernel32.GetDriveTypeW(absolute.anchor) not in (2, 3):
             raise ValueError("Choose a regular file or folder on a local hard drive or USB drive.")
         if absolute == USER_ROOT or USER_ROOT in absolute.parents or absolute in USER_ROOT.parents:
-            raise ValueError("Choose a project outside Drive Link's application files.")
+            raise ValueError("Choose a project outside VIAN’s application files.")
         if not absolute.exists():
             raise ValueError("That file or folder is no longer available.")
         single = absolute.is_file()
-        label = encode_label(socket.gethostname(), volume_name(absolute), absolute.parts[1:], single)
+        label = encode_label(socket.gethostname(), volume_name(absolute), absolute.parts[1:], single, copy=copy)
         share_id = "fixboi-" + uuid.uuid4().hex[:24]
-        if single:
-            for entry in self.job_root.glob("*.json"):
-                if Path(json.loads(entry.read_text(encoding="utf-8"))["original"]) == absolute:
-                    raise ValueError("This file already has a sync job.")
-            self.job_root.mkdir(parents=True, exist_ok=True)
-            stage = USER_ROOT / "single-files" / share_id / absolute.name
-            stage.parent.mkdir(parents=True)
-            identity = drive_identity(absolute.anchor)
-            baseline = seed(absolute, stage)
-            self.engine.share(share_id, label, stage.parent, peers, absolute.name)
-            save_job(self.job_root / (share_id + ".json"), {
-                "original": str(absolute), "stage": str(stage), "volume": identity, "baseline": baseline,
-            })
+        if copy:
+            stage = USER_ROOT / "one-time-copies" / share_id
+            stage.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                snapshot(absolute, stage)
+                self.engine.share(share_id, label, stage, peers, absolute.name if single else None, mode="sendonly")
+            except (ValueError, OSError):
+                # A timed-out API call may have registered the snapshot. Keep it in that case.
+                if all(folder["id"] != share_id for folder in self.engine.call("config/folders")):
+                    shutil.rmtree(stage, ignore_errors=True)
+                raise
+        elif single:
+            with self.mirror_lock:
+                self.register_single_file(absolute, peers, label, share_id)
         else:
             self.engine.share(share_id, label, absolute, peers)
+
+    def register_single_file(self, absolute, peers, label, share_id):
+        for entry in self.job_root.glob("*.json"):
+            if Path(json.loads(entry.read_text(encoding="utf-8"))["original"]) == absolute:
+                raise ValueError("This file already has a sync job.")
+        self.job_root.mkdir(parents=True, exist_ok=True)
+        stage = USER_ROOT / "single-files" / share_id / absolute.name
+        stage.parent.mkdir(parents=True)
+        identity = drive_identity(absolute.anchor)
+        baseline = seed(absolute, stage)
+        job_path = self.job_root / (share_id + ".json")
+        save_job(job_path, {"original": str(absolute), "stage": str(stage), "volume": identity, "baseline": baseline})
+        try:
+            self.engine.share(share_id, label, stage.parent, peers, absolute.name)
+        except (ValueError, OSError):
+            if all(folder["id"] != share_id for folder in self.engine.call("config/folders")):
+                job_path.unlink()
+                shutil.rmtree(stage.parent, ignore_errors=True)
+            raise
 
     def sync_action(self):
         key = self.selected(self.sync_table)
         if key in self.offers:
-            peer, label, parts, single = self.offers[key]
-            self.run(lambda: self.accept(key, peer, label, parts, single))
+            self.run(lambda: self.accept(key, *self.offers[key]))
         elif key in self.shares:
             self.run(lambda: os.startfile(self.shares[key]["path"]))
 
     def accept(self, share_id, peer, label, parts, single):
-        default = mirror_path(self.library, parts, single)
+        copy = label.startswith("VIAN Copy ")
+        default = mirror_path(self.library, parts, single, copy=copy)
+        if copy:
+            default = next_copy_path(default, single)
+        choice = messagebox.askyesnocancel(
+            "Accept copy" if copy else "Accept sync",
+            f"{'Receive a one-time copy' if copy else 'Start two-way sync'} here?\n\n{default}\n\n"
+            "Choose Yes to use this path, or No to pick a parent folder.",
+            parent=self.window,
+        )
+        if choice is None:
+            return
+        if not choice:
+            selected = filedialog.askdirectory(parent=self.window, title="Choose the parent folder for this transfer")
+            if not selected:
+                return
+            default = mirror_path(Path(selected), parts, single, copy=copy)
+            if copy:
+                default = next_copy_path(default, single)
         if default.exists():
-            raise ValueError(f"The destination already exists. Move it aside before accepting:\n{default}")
-        if messagebox.askyesno("Accept sync invitation", f"Create a two-way sync folder here?\n\n{default}",
-                               parent=self.window):
-            self.engine.share(share_id, label, default, [peer], parts[-1] if single else None)
+            raise ValueError(f"The destination already exists. Choose another parent folder:\n{default}")
+        self.run_file_action(
+            "Accepting invitation…",
+            lambda: self.engine.share(share_id, label, default, [peer], parts[-1] if single else None,
+                                      mode="receiveonly" if copy else "sendreceive"),
+            "Invitation accepted",
+        )
+
+    def stop_transfer(self):
+        key = self.selected(self.sync_table)
+        folder = self.shares.get(key)
+        if not folder:
+            return
+        copy = folder["label"].startswith("VIAN Copy ")
+        complete = self.copy_state.get(key)
+        if copy and not complete and folder["type"] == "receiveonly":
+            self.run(lambda: self.check_copy_finished(key))
+            complete = self.copy_state.get(key)
+        if copy and not complete:
+            action = "Cancel this copy"
+        elif copy:
+            action = "Finish this copy"
+        else:
+            action = "Stop syncing this selection"
+        if not messagebox.askyesno(action, f"{action}?\n\nFiles already on either PC will stay there.",
+                                   parent=self.window):
+            return
+
+        def stop():
+            with self.mirror_lock:
+                self.engine.call(f"config/folders/{key}", "DELETE")
+                (self.job_root / (key + ".json")).unlink(missing_ok=True)
+            stage = USER_ROOT / "one-time-copies" / key
+            if copy and SHARE_ID.fullmatch(key) and Path(folder["path"]) == stage:
+                shutil.rmtree(stage, ignore_errors=True)
+
+        self.run_file_action("Removing transfer…", stop, "Removed transfer")
+
+    def check_copy_finished(self, key):
+        status = self.engine.call("db/status", folder=key)
+        if status.get("state") == "idle" and status.get("globalTotalItems") and not status.get("needTotalItems"):
+            self.copy_state[key] = True
+
+    def copy_local_selection(self):
+        path = self.paths.get(self.selected(self.browser))
+        if path is None or path == Path(path.anchor):
+            return
+        parent = filedialog.askdirectory(parent=self.window, title="Choose where to put the copy")
+        if parent:
+            destination = Path(parent)
+            if ctypes.windll.kernel32.GetDriveTypeW(destination.anchor) not in (2, 3):
+                messagebox.showinfo("Copy to this PC", "Choose a local or USB destination drive.", parent=self.window)
+                return
+            self.run_file_action("Copying…", lambda: copy_into(path, destination),
+                                 lambda target: f"Copied to {target}")
 
     def make_accessible(self):
         folder = self.paths.get(self.selected(self.browser))
@@ -476,44 +764,87 @@ class DriveLink:
             messagebox.showinfo("Make folder accessible", "Select a project folder below a local drive root.",
                                 parent=self.window)
             return
-        fields = [
-            ("Share name (letters, numbers, underscores or hyphens)", ""),
-            ("Windows account with write access on this PC (COMPUTER\\User)",
-             f"{socket.gethostname()}\\{os.getenv('USERNAME', '')}"),
-            ("Tailscale IPv4 address of the PC you want to grant access to", ""),
-        ]
-        values = []
-        for prompt, initial in fields:
-            value = simpledialog.askstring("Make folder accessible", prompt, initialvalue=initial, parent=self.window)
-            if value is None or not value.strip():
-                return
-            values.append(value.strip())
-        name, account, peer = values
-        if messagebox.askyesno("Make folder accessible",
-                               f"Create a writable, encrypted Windows share for {folder}?\n\n"
-                               f"Account: {account}\nTailscale peer: {peer}\n\n"
-                               "The administrator window will show the address after setup.",
-                               parent=self.window):
-            self.run(lambda: self.create_live_share(folder, name, account, peer))
+        self.run(lambda: self.prepare_live_share(folder))
 
-    @staticmethod
-    def create_live_share(folder, name, account, peer):
-        powershell = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-        script = Path(__file__).with_name("LiveShare.ps1")
-        # Pass a single command to the Windows administrator console. Literal quoting
-        # preserves spaces, apostrophes and Unicode in local paths and account names.
-        quoted = ["'" + str(value).replace("'", "''") + "'" for value in (folder, name, account, peer)]
-        command = "& {\n" + script.read_text(encoding="utf-8") + "\n} " + " ".join(quoted)
-        encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
-        parameters = f"-NoLogo -NoProfile -NoExit -EncodedCommand {encoded}"
-        shell = ctypes.windll.shell32.ShellExecuteW
-        shell.restype = ctypes.c_void_p
-        result = shell(None, "runas", str(powershell), parameters, None, 1)
-        if result is None or result <= 32:
-            raise OSError("Windows did not start the administrator window.")
+    def prepare_live_share(self, folder):
+        if folder.resolve() != folder or ctypes.windll.kernel32.GetDriveTypeW(folder.anchor) not in (2, 3):
+            raise ValueError("Choose a regular local project folder.")
+        if folder == USER_ROOT or USER_ROOT in folder.parents or folder in USER_ROOT.parents:
+            raise ValueError("Choose a project outside VIAN’s application files.")
+        if not self.tailnet_choices:
+            raise ValueError("Connect Tailscale on both PCs and refresh devices in Setup.")
+        peer = self.pick_tailnet_peer("Make folder accessible")
+        if not peer:
+            return
+        name = simpledialog.askstring("Make folder accessible", "Share name (letters, numbers, _ or -)",
+                                      parent=self.window)
+        if not name:
+            return
+        account = simpledialog.askstring("Make folder accessible", r"Windows account allowed to write (PC\User)",
+                                         initialvalue=f"{socket.gethostname()}\\{os.getenv('USERNAME', '')}",
+                                         parent=self.window)
+        if not account or not messagebox.askyesno(
+                "Make folder accessible",
+                f"Share {folder} with {peer}?\n\nWindows will grant {account} writable access.",
+                parent=self.window):
+            return
 
-    def open_live(self):
-        self.run(lambda: os.startfile(private_unc(self.live_path.get())))
+        def create():
+            remote_desktop.check_peer(windows_setup.read_tailnet(), peer)
+            with tempfile.TemporaryDirectory(prefix="vian-share-") as temporary:
+                result = Path(temporary) / "share.txt"
+                code = windows_setup.elevated_script("LiveShare.ps1", [folder, name, account, peer, result])
+                address = result.read_text(encoding="utf-8-sig").strip() if result.exists() else ""
+                if code or not address:
+                    raise OSError(address or "Windows could not create the share. Check the account and share name.")
+                return private_unc(address)
+
+        def ready(address):
+            self.window.clipboard_clear()
+            self.window.clipboard_append(address)
+            messagebox.showinfo("Folder accessible", f"Share path copied to the clipboard.\n\n{address}",
+                                parent=self.window)
+            return f"Folder accessible · {address}"
+
+        self.run_file_action("Creating Windows share…", create, ready)
+
+    def pick_tailnet_peer(self, title):
+        dialog = tk.Toplevel(self.window)
+        dialog.title(title)
+        dialog.transient(self.window)
+        dialog.grab_set()
+        options = list(self.tailnet_choices)
+        choice = tk.StringVar(value=options[0] if len(options) == 1 else "")
+        ttk.Label(dialog, text="Choose the computer").pack(anchor="w", padx=14, pady=(12, 4))
+        ttk.Combobox(dialog, values=options, textvariable=choice, state="readonly", width=42).pack(padx=14)
+        result = []
+        def select():
+            if address := self.tailnet_choices.get(choice.get()):
+                result.append(address)
+                dialog.destroy()
+        ttk.Button(dialog, text="Choose", command=select).pack(pady=12)
+        self.window.wait_window(dialog)
+        return result[0] if result else None
+
+    def open_live(self, *, browse=False):
+        def open_share():
+            address = private_unc(self.live_path.get())
+            remote_desktop.check_peer(windows_setup.read_tailnet(), ntpath.splitdrive(address)[0][2:].split("\\", 1)[0])
+            if browse:
+                self.tabs.select(self.browse_tab)
+                self.navigate(Path(address))
+            else:
+                os.startfile(address)
+
+        self.run(open_share)
+
+    def map_live(self):
+        def map_share():
+            address = private_unc(self.live_path.get())
+            remote_desktop.check_peer(windows_setup.read_tailnet(), ntpath.splitdrive(address)[0][2:].split("\\", 1)[0])
+            subprocess.Popen([str(windows_setup.system_binary("net.exe")), "use", "*", address, "/persistent:no"],
+                             creationflags=subprocess.CREATE_NEW_CONSOLE)
+        self.run(map_share)
 
     def monitor(self):
         conflicts = []
@@ -522,7 +853,9 @@ class DriveLink:
             results = {}
             for job in self.job_root.glob("*.json"):
                 try:
-                    results[job.stem] = self.mirror.check(job)
+                    with self.mirror_lock:
+                        if job.exists():
+                            results[job.stem] = self.mirror.check(job)
                 except (OSError, ValueError, KeyError) as error:
                     results[job.stem] = f"Waiting · {error}"
             if cycle % 10 == 0:
@@ -562,7 +895,7 @@ class DriveLink:
 
     def alert_conflict(self):
         if not self.stopping.is_set():
-            messagebox.showwarning("Drive Link sync conflict", "Both copies changed. The versions were preserved. "
+            messagebox.showwarning("VIAN sync conflict", "Both copies changed. The versions were preserved. "
                                    "Open the sync folder to review them.", parent=self.window)
 
     def exit(self):
@@ -577,7 +910,7 @@ if __name__ == "__main__":
     mutex = kernel.CreateMutexW(None, False, "Local\\DrFixBoiDriveLink")
     if not mutex or ctypes.get_last_error() == 183:
         application.withdraw()
-        messagebox.showinfo("Drive Link", "Drive Link is already running or could not open its session.")
+        messagebox.showinfo("VIAN", "VIAN is already running or could not open its session.")
         sys.exit(1)
-    DriveLink(application)
+    Vian(application)
     application.mainloop()
