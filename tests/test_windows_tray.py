@@ -1,5 +1,6 @@
 import ctypes
 from ctypes import wintypes
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -47,7 +48,26 @@ class TrayTests(unittest.TestCase):
             root.update()
             self.assertTrue(app.pages["drives"].winfo_ismapped())
             self.assertFalse(app.pages["setup"].winfo_ismapped())
-            self.assertEqual(app.page_title.get(), "Browse drives")
+            self.assertEqual(app.page_title.get(), "Files")
+            self.assertTrue(app.copy_once_button.instate(["disabled"]))
+            app.navigation["sync"][1].invoke()
+            root.update()
+            self.assertEqual(app.page_title.get(), "Transfers")
+            self.assertIn("No transfers yet", app.transfer_tip.get())
+            self.assertTrue(app.transfer_open.instate(["disabled"]))
+            key = "fixboi-" + "a" * 24
+            original = Path(directory) / "Working files" / "example.txt"
+            app.job_root.mkdir()
+            (app.job_root / (key + ".json")).write_text(json.dumps({"original": str(original)}), encoding="utf-8")
+            app.shares[key] = {"path": str(Path(directory) / "single-files" / key), "type": "sendreceive",
+                               "label": "Desk to Desk Sync "}
+            app.fill(app.sync_table, {key: (original.name, "Two-way sync", "Up to date")})
+            app.sync_table.selection_set(key)
+            root.update()
+            self.assertEqual(app.transfer_path.get(), str(original.parent))
+            with patch.object(drive_link, "find_original", return_value=original), patch.object(os, "startfile") as start:
+                app.transfer_open.invoke()
+                start.assert_called_once_with(original.parent)
 
             ancestor = ctypes.WinDLL("user32").GetAncestor
             ancestor.argtypes = [wintypes.HWND, wintypes.UINT]

@@ -30,11 +30,11 @@
         <h1 id="title">Desk to Desk</h1>
         <p class="intro">Control your home PC, copy project files, and sync your saves between Windows computers.</p>
         <div class="download-actions">
-          <a class="button" href="https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.1/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
-          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.1/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.5.0/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
+          <a class="detail-link" href="https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.5.0/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
           <a class="detail-link" href="Desk-to-Desk-Wake-Sender.apk" download>Download Android wake sender</a>
         </div>
-        <p class="metadata">v0.4.1 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.4.1">Release notes</a></p>
+        <p class="metadata">v0.5.0 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.5.0">Release notes</a></p>
       </div>
 
       <figure class="topology" aria-label="The home PC runs the application. The laptop controls it remotely while Desk to Desk syncs selected files in both directions.">
@@ -43,7 +43,7 @@
           <div class="station">
             <div class="computer desktop"><div class="screen"><div class="screen-bar"></div><div class="workarea"><i></i><i></i><i></i></div></div></div>
             <div class="stand"></div>
-            <p>Home PC</p><span>Runs Rhino</span>
+            <p>Home PC</p><span>Runs your apps</span>
           </div>
           <div class="connection">
             <span>Remote desktop</span><div class="wire"></div>
@@ -52,10 +52,10 @@
           <div class="station">
             <div class="computer laptop"><div class="screen"><div class="screen-bar"></div><div class="workarea"><i></i><i></i><i></i></div></div></div>
             <div class="base"></div>
-            <p>Laptop</p><span>Connects from school</span>
+            <p>Laptop</p><span>Connects from anywhere</span>
           </div>
         </div>
-        <figcaption>Run Rhino at home. Keep your project copy at school in sync.</figcaption>
+        <figcaption>Control the home PC remotely and keep working copies on both computers.</figcaption>
       </figure>
     </section>
 
@@ -72,7 +72,7 @@
           </li>
           <li>
             <h3>Connect with Tailscale</h3>
-            <p>In <strong>Setup</strong>, choose <strong>Install and connect</strong>. Desk to Desk downloads and checks the official installers when needed and starts the Tailscale tray app. Approve the Windows prompts and sign into the same Tailscale account on both PCs.</p>
+            <p>In <strong>Setup</strong>, choose <strong>Install and connect</strong>. Approve the Windows prompts and sign into the same Tailscale account on both PCs. You can now go to <strong>Files</strong> for copies and sync. The next two steps are for remote desktop.</p>
           </li>
           <li>
             <h3>Set up the home PC</h3>
@@ -89,29 +89,37 @@
     <section id="workflows" class="section shell">
       <div class="section-lead wide">
         <h2>Choose how files move</h2>
-        <p>Open <strong>Browse drives</strong>, find the file or folder you want, and pick the action that fits your work.</p>
+        <p>On the PC that has the files, open <strong>Files</strong>, open a local or USB drive, and select a file or folder. Keep Desk to Desk running on both PCs.</p>
       </div>
       <div class="operations">
         <article>
-          <span class="operation-name">Copy once</span>
-          <h3>Send a project snapshot</h3>
-          <p>Use <strong>Copy once to PC</strong> to send a selection and keep later edits independent. <strong>Copy to this PC</strong> saves a local copy from a drive or live share.</p>
+          <h3>Copy once</h3>
+          <p>Send a separate copy. Future edits stay on the PC where you make them.</p>
+          <p>Choose the destination PC and select <strong>Send copy</strong>. On the other PC, go to <strong>Transfers → Activity</strong>, wait for <strong>Copy complete</strong>, and choose <strong>Open working folder</strong>.</p>
         </article>
         <article>
-          <span class="operation-name">Two-way sync</span>
-          <h3>Keep both copies current</h3>
-          <p>Use <strong>Sync selected file or folder</strong> to mirror the source folder hierarchy and send completed saves both ways. Desk to Desk keeps both versions when edits conflict.</p>
+          <h3>Sync both ways</h3>
+          <p>Keep a working copy on each PC. Saved changes travel in both directions.</p>
+          <p>Choose the destination PC and select <strong>Start sync</strong>. On the other PC, open <strong>Transfers → Activity</strong>, wait for <strong>Up to date</strong>, and choose <strong>Open working folder</strong>.</p>
         </article>
         <article>
-          <span class="operation-name">Live access</span>
-          <h3>Open a folder directly</h3>
-          <p>Choose <strong>Make folder accessible</strong> and a destination PC. In <strong>Live access</strong> on that PC, browse the encrypted Windows share or map it to a drive letter.</p>
+          <h3>Share live folder</h3>
+          <p>Open and edit a folder where it lives. The source PC and its drive must stay online.</p>
+          <p>Choose which PC can access it, then send it the copied address. On that PC, paste the address in <strong>Live folders</strong>. Open it in File Explorer to sign in if prompted, or map it as a drive for your apps.</p>
         </article>
       </div>
       <div class="notes">
         <details open>
-          <summary>Pair PCs for copy and sync</summary>
-          <p>With the current app running on both PCs under the same Tailscale account, select a file or folder in <strong>Browse drives</strong> and choose the destination PC. Desk to Desk pairs it and saves the files in its sync library automatically. Change each PC’s <strong>Default sync location</strong> in Computers &amp; sync. Set a custom <strong>Display name</strong> in Setup to distinguish your computers.</p>
+          <summary>Find or change where files arrive</summary>
+          <p>On the receiving PC, go to <strong>Transfers → Activity</strong>. The path under a selected transfer shows exactly where its files are. To change the base folder for future arrivals, use <strong>Incoming files on this PC → Change location</strong>. Use <strong>Copy to this PC</strong> in Files when you want to copy from a drive or live folder into a folder you pick.</p>
+        </details>
+        <details>
+          <summary>Find the other PC or accept a manual invitation</summary>
+          <p>Desk to Desk pairs PCs on your Tailscale account automatically. If the receiving PC is missing or unreachable, check that Desk to Desk is running and use <strong>Setup → Enable incoming transfers</strong> on that PC. Use <strong>Transfers → Paired PCs</strong> for manual pairing. If you see <strong>Invitation to accept</strong>, select it and choose <strong>Accept invitation</strong> on the receiving PC.</p>
+        </details>
+        <details>
+          <summary>Fix a blocked IP in RustDesk</summary>
+          <p>On the PC you want to control, select the connecting laptop in <strong>Setup</strong> and run <strong>Configure this PC as host</strong> again. Desk to Desk allows the laptop you select when you run the setup. If the host was configured on an older version, update it first.</p>
         </details>
         <details>
           <summary>Recover or wake the home PC</summary>

@@ -6,6 +6,7 @@ import ntpath
 import os
 from pathlib import Path
 import queue
+import re
 import shutil
 import socket
 import subprocess
@@ -58,6 +59,7 @@ class Vian:
         self.library_display = tk.StringVar(value=str(self.library))
         self.tailnet_choices = {}
         self.copy_state = {}
+        self.pending_transfer = None
         self.mirror_lock = threading.Lock()
         self.file_operation = False
         self.update_status = tk.StringVar()
@@ -187,9 +189,9 @@ class Vian:
         self.active_page = None
         for name, label, build, scroll in (
             ("desktop", "Remote Desktop", self.build_desktop, True),
-            ("drives", "Browse drives", self.build_browser, False),
-            ("sync", "Computers & sync", self.build_sync, False),
-            ("live", "Live access", self.build_live, True),
+            ("drives", "Files", self.build_browser, False),
+            ("sync", "Transfers", self.build_sync, False),
+            ("live", "Live folders", self.build_live, True),
             ("setup", "Setup", self.build_setup, True),
             ("startup", "Startup & tray", self.build_startup, True),
             ("recovery", "Recovery", self.build_recovery, True),
@@ -227,6 +229,9 @@ class Vian:
             page.wheel(event)
 
     def build_browser(self, parent):
+        ttk.Label(parent, style="Quiet.TLabel", wraplength=555, justify="left", text=(
+            "Browse this PC’s drives, including plugged-in USB drives."
+        )).pack(anchor="w", pady=(0, 8))
         navigation = ttk.Frame(parent)
         navigation.pack(fill="x", pady=(0, 10))
         ttk.Button(navigation, text="This PC", command=self.navigate).pack(side="left")
@@ -235,63 +240,103 @@ class Vian:
         address.pack(side="left", fill="x", expand=True)
         address.bind("<Return>", lambda _: self.go_to())
         ttk.Button(navigation, text="Go", command=self.go_to).pack(side="left", padx=(7, 0))
-        browse_actions = ActionRow(parent)
-        browse_actions.pack(side="bottom", fill="x", pady=(10, 0))
-        browse_actions.button("Sync selected file or folder…", self.offer_selection, primary=True)
-        browse_actions.button("Copy once to PC…", lambda: self.offer_selection(copy=True))
-        browse_actions.button("Make folder accessible…", self.make_accessible)
-        browse_actions.button("Copy to this PC…", self.copy_local_selection)
-        ttk.Label(parent, style="Quiet.TLabel", textvariable=self.path_status).pack(side="bottom", anchor="w", pady=(5, 0))
+        actions = ttk.Frame(parent)
+        actions.pack(side="bottom", fill="x", pady=(9, 0))
+        self.file_choice = tk.StringVar(value="Select a file or folder to get started.")
+        ttk.Label(actions, textvariable=self.file_choice, style="Section.TLabel").pack(anchor="w", pady=(0, 4))
+        browse_actions = ActionRow(actions)
+        browse_actions.pack(fill="x")
+        self.copy_once_button = browse_actions.button("Copy once…", lambda: self.offer_selection(copy=True), primary=True)
+        self.sync_button = browse_actions.button("Sync both ways…", self.offer_selection)
+        self.share_button = browse_actions.button("Share live folder…", self.make_accessible)
+        self.local_copy_button = browse_actions.button("Copy to this PC…", self.copy_local_selection)
+        ttk.Label(actions, style="Quiet.TLabel", wraplength=555, justify="left", text=(
+            "Copy once sends a separate copy. Sync both ways keeps both copies current. "
+            "Share live folder lets the other PC open the original folder over the network."
+        )).pack(anchor="w")
+        ttk.Label(parent, style="Quiet.TLabel", textvariable=self.path_status).pack(side="bottom", anchor="w", pady=(4, 0))
         self.browser = self.table(parent, ("Name", "Type"), (550, 140), icons=True)
         self.browser_icons = {kind: icon_image(self.window, name, "#71537c")
                               for kind, name in (("Drive", "drive"), ("Folder", "drives"), ("File", "file"))}
         self.browser.bind("<Double-1>", lambda _: self.open_selection())
         self.browser.bind("<Return>", lambda _: self.open_selection())
+        self.browser.bind("<<TreeviewSelect>>", self.update_file_actions)
+        self.update_file_actions()
 
     def build_sync(self, parent):
-        peers_bar = ActionRow(parent)
-        peers_bar.pack(fill="x")
-        self.pair_button = peers_bar.button("Pair a computer…", self.pair, primary=True)
-        peers_bar.button("Pair with ID…", self.pair_with_id)
-        peers_bar.button("Copy my device ID", self.copy_id)
-        peers_bar.button("Remove selected computer…", self.remove_peer)
-        ttk.Label(parent, textvariable=self.pair_status, style="Quiet.TLabel", wraplength=590).pack(anchor="w")
-        library_bar = ActionRow(parent)
-        library_bar.pack(fill="x", pady=(3, 0))
-        library_bar.add(ttk.Label(library_bar, text="Default sync location", style="Section.TLabel"))
-        library_bar.button("Change…", self.choose_sync_library)
-        library_bar.button("Use default", lambda: self.run(lambda: self.set_sync_library(None)))
-        ttk.Label(parent, textvariable=self.library_display, style="Quiet.TLabel",
-                  wraplength=585, padding=(0, 0, 0, 8)).pack(anchor="w")
+        self.transfer_tabs = ttk.Notebook(parent)
+        self.transfer_tabs.pack(fill="both", expand=True)
+        self.transfer_tabs.enable_traversal()
+        activity = ttk.Frame(self.transfer_tabs, padding=(12, 10))
+        peers = ttk.Frame(self.transfer_tabs, padding=(12, 10))
+        self.transfer_tabs.add(activity, text="Activity")
+        self.transfer_tabs.add(peers, text="Paired PCs")
 
-        sync_actions = ActionRow(parent)
-        sync_actions.pack(side="bottom", fill="x", pady=(8, 0))
-        sync_actions.button("Accept invitation / Open local folder", self.sync_action)
-        sync_actions.button("Review conflict", self.review_conflict)
-        sync_actions.button("Stop sync / Finish copy…", self.stop_transfer)
-        ttk.Label(parent, textvariable=self.conflict_status, style="Quiet.TLabel").pack(side="bottom", anchor="w")
-        self.peer_table = self.table(parent, ("Paired computer", "Connection"), (400, 200), height=3, expand=False)
-        ttk.Label(parent, text="Sync folders and invitations", style="Section.TLabel",
-                  padding=(0, 12, 0, 6)).pack(anchor="w")
-        self.sync_table = self.table(parent, ("Selection", "Status"), (510, 360), height=4)
+        ttk.Label(activity, text="Incoming files on this PC", style="Section.TLabel").pack(anchor="w")
+        ttk.Entry(activity, textvariable=self.library_display, state="readonly").pack(fill="x", pady=(4, 4))
+        library_bar = ActionRow(activity)
+        library_bar.pack(fill="x", pady=(0, 6))
+        library_bar.button("Open incoming folder", self.open_library)
+        library_bar.button("Change location…", self.choose_sync_library)
+        library_bar.button("Use default", lambda: self.run(lambda: self.set_sync_library(None)))
+
+        details = ttk.Frame(activity)
+        details.pack(side="bottom", fill="x", pady=(7, 0))
+        self.transfer_tip = tk.StringVar()
+        self.transfer_path = tk.StringVar()
+        ttk.Label(details, textvariable=self.transfer_tip, style="Quiet.TLabel", wraplength=540,
+                  justify="left").pack(anchor="w", pady=(0, 4))
+        self.transfer_location = ttk.Entry(details, textvariable=self.transfer_path, state="readonly")
+        sync_actions = self.transfer_buttons = ActionRow(details)
+        sync_actions.pack(fill="x")
+        self.transfer_open = sync_actions.button("Open working folder", self.sync_action, primary=True)
+        self.transfer_stop = sync_actions.button("Stop transfer…", self.stop_transfer)
+        self.transfer_conflict = sync_actions.button("Review conflict", self.review_conflict)
+        self.transfer_conflict_notice = ttk.Label(details, textvariable=self.conflict_status, style="Quiet.TLabel")
+        self.sync_table = self.table(activity, ("File or folder", "Transfer", "Status"), (325, 130, 285), height=4)
+        self.sync_table.column("Transfer", minwidth=94)
+        self.sync_table.column("Status", minwidth=174)
         self.sync_table.bind("<Double-1>", lambda _: self.sync_action())
         self.sync_table.bind("<Return>", lambda _: self.sync_action())
+        self.sync_table.bind("<<TreeviewSelect>>", self.update_transfer_actions)
+        self.update_transfer_actions()
+
+        ttk.Label(peers, style="Quiet.TLabel", wraplength=540, justify="left", text=(
+            "PCs on your Tailscale account pair automatically when you start a copy or sync in Files. "
+            "Use a device ID to pair manually with a PC outside that account."
+        )).pack(anchor="w", pady=(0, 8))
+        peers_bar = ActionRow(peers)
+        peers_bar.pack(fill="x")
+        self.pair_button = peers_bar.button("Pair by PC name…", self.pair, primary=True)
+        peers_bar.button("Pair with ID…", self.pair_with_id)
+        peers_bar.button("Copy my device ID", self.copy_id)
+        peers_bar.button("Remove selected PC…", self.remove_peer)
+        ttk.Label(peers, textvariable=self.pair_status, style="Quiet.TLabel", wraplength=540).pack(anchor="w")
+        self.peer_table = self.table(peers, ("Paired computer", "Connection"), (400, 200), height=3)
 
     def build_live(self, parent):
-        panel = card(parent, "Open a live Windows share")
+        panel = card(parent, "Open a shared folder on this PC")
         ttk.Label(panel, style="Quiet.Card.TLabel", text=(
-            "On the source PC, choose Make folder accessible. Enter the share address here."
+            "Paste the address from the PC holding the folder. Open it in File Explorer first if "
+            "Windows needs that PC’s username and password."
         ), wraplength=530, justify="left").pack(anchor="w", pady=(0, 10))
         self.live_path = tk.StringVar()
-        ttk.Label(panel, style="Card.TLabel", text=r"Share path   \\100.64.0.1\Project").pack(anchor="w", pady=(0, 5))
+        ttk.Label(panel, style="Card.TLabel", text=r"Folder address   \\100.64.0.1\Example").pack(anchor="w", pady=(0, 5))
         ttk.Entry(panel, textvariable=self.live_path, width=48).pack(fill="x")
         actions = ActionRow(panel, card=True)
         actions.pack(fill="x", pady=(10, 0))
-        actions.button("Browse in Desk to Desk", lambda: self.open_live(browse=True), primary=True)
-        actions.button("Open in File Explorer", self.open_live)
+        actions.button("Open in File Explorer", self.open_live, primary=True)
         actions.button("Map a drive letter", self.map_live)
-        self.live_status = tk.StringVar(value="Use the mapped drive in Rhino’s File → Open dialog.")
-        ttk.Label(panel, textvariable=self.live_status, style="Quiet.Card.TLabel", wraplength=530).pack(anchor="w")
+        actions.button("Browse in Desk to Desk", lambda: self.open_live(browse=True))
+        self.live_status = tk.StringVar(value="Map a drive letter to find the folder under This PC in your apps’ Open and Save dialogs.")
+        ttk.Label(panel, textvariable=self.live_status, style="Quiet.Card.TLabel", wraplength=530,
+                  justify="left").pack(anchor="w")
+        panel = card(parent, "Share a folder from this PC")
+        ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
+            "In Files, select a folder and choose Share live folder. Send the address to the other PC. "
+            "Saves go directly to this folder, so keep this PC and the drive online."
+        )).pack(anchor="w", pady=(0, 7))
+        ttk.Button(panel, text="Go to Files", command=lambda: self.select_page("drives")).pack(anchor="w")
 
     def build_recovery(self, parent):
         self.recovery_pane = RecoveryPane(parent, self, USER_ROOT / "recovery.json")
@@ -378,8 +423,10 @@ class Vian:
 
     def build_setup(self, parent):
         panel = card(parent, "Tailscale connection")
-        ttk.Label(panel, style="Quiet.Card.TLabel",
-                  text="Install and connect Tailscale and RustDesk on this PC.").pack(anchor="w", pady=(0, 9))
+        ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
+            "On both PCs, install and connect, then sign in to the same Tailscale account. "
+            "Once connected, go to Files to copy, sync, or share a folder."
+        )).pack(anchor="w", pady=(0, 9))
         actions = ActionRow(panel, card=True)
         actions.pack(fill="x")
         self.install_button = actions.button("Install and connect", self.install_tools, primary=True)
@@ -391,6 +438,8 @@ class Vian:
         local.pack(fill="x", pady=(5, 0))
         local.add(ttk.Label(local, textvariable=self.local_address, style="Quiet.Card.TLabel"))
         local.button("Copy my address", self.copy_local_address)
+        self.incoming_button = local.button("Enable incoming transfers", self.enable_sync)
+        local.button("Go to Files", lambda: self.select_page("drives"))
 
         panel = card(parent, "Remote desktop host")
         ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
@@ -411,7 +460,6 @@ class Vian:
         options.pack(fill="x")
         self.update_button = options.button("Check for updates", lambda: self.check_for_updates(manual=True))
         options.button("Display name…", self.rename_sync)
-        options.button("Enable Tailscale sync", self.enable_sync)
         ttk.Label(panel, textvariable=self.update_status, style="Card.TLabel", wraplength=530).pack(anchor="w")
 
     def check_for_updates(self, *, manual=False):
@@ -496,7 +544,8 @@ class Vian:
 
     def enable_setup_buttons(self, enabled):
         state = ["!disabled"] if enabled else ["disabled"]
-        for button in (self.install_button, self.signin_button, self.refresh_button, self.host_button):
+        for button in (self.install_button, self.signin_button, self.refresh_button, self.host_button,
+                       self.incoming_button):
             button.state(state)
 
     def install_tools(self):
@@ -507,7 +556,7 @@ class Vian:
             windows_setup.install_tools(update)
             status = windows_setup.connect_tailscale(update)
             if status.get("BackendState") == "Running" and not windows_setup.sync_firewall_enabled():
-                update("Allowing Tailscale sync · approve Windows administrator access if prompted")
+                update("Allowing incoming transfers · approve Windows administrator access if prompted")
                 try:
                     windows_setup.enable_sync_firewall()
                 except OSError as error:
@@ -647,7 +696,8 @@ class Vian:
 
         panel = card(parent, "On the home PC")
         ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
-            "Use Setup → Configure this PC as host and leave the PC awake."
+            "Use Setup → Configure this PC as host and leave the PC awake. If RustDesk says your IP is blocked, "
+            "select the connecting laptop on the home PC and run that setup again."
         )).pack(anchor="w")
         panel = card(parent, "Multiple monitors")
         ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
@@ -772,11 +822,10 @@ class Vian:
                         continue
                     self.offers[share_id] = (peer, offered["label"], parts, single)
                     copy = copy_label(offered["label"])
-                    invitation = "Copy invitation" if copy else "Sync invitation"
-                    rows[share_id] = (" › ".join(parts),
+                    automatic = peer in known and automatic_label(offered["label"])
+                    rows[share_id] = (parts[-1], "Copy once" if copy else "Two-way sync",
                                       self.receive_errors.get(share_id) or
-                                      ("Receiving in the sync library" if peer in known and automatic_label(offered["label"]) else
-                                       f"{invitation} · double-click to accept"))
+                                      ("Preparing to receive" if automatic else "Invitation to accept"))
                     break
             self.receive_same_account(known)
             try:
@@ -798,31 +847,39 @@ class Vian:
                 status = self.engine.call("db/status", folder=folder["id"])
                 remotes = [device["deviceID"] for device in folder["devices"] if device["deviceID"] != self.device_id]
                 copy = copy_label(folder["label"])
+                if copy and folder.get("type") == "receiveonly":
+                    self.check_copy_finished(folder["id"], status)
                 if status["state"] != "idle":
-                    label = status.get("error") or status["state"].capitalize()
+                    label = status.get("error") or {"scanning": "Checking files", "syncing": "Transferring"}.get(
+                        status["state"], status["state"].capitalize())
                 elif self.copy_state.get(folder["id"]):
                     label = "Copy complete"
                 elif not remotes:
                     label = "No paired PCs for this transfer"
                 elif any(not connections.get(peer, {}).get("connected") for peer in remotes):
-                    label = "Waiting for paired PC"
+                    label = "Waiting for the other PC to connect"
                 else:
                     progress = [self.engine.call("db/completion", folder=folder["id"], device=peer)
                                 for peer in remotes]
                     if any(item.get("remoteState") in {"unknown", "notSharing"} for item in progress):
-                        label = ("Waiting for the receiving PC" if automatic_label(folder["label"])
-                                 else "Waiting for invitation acceptance")
+                        label = ("Waiting for the other PC to receive" if automatic_label(folder["label"])
+                                 else "Waiting for the other PC to accept")
                     elif status.get("needTotalItems", 0) or any(item.get("completion", 0) < 100 for item in progress):
                         label = "Transferring"
                     else:
-                        label = "Copy complete" if copy else "Synced"
+                        label = "Copy complete" if copy else "Up to date"
                         if copy:
                             self.copy_state[folder["id"]] = True
                 mirror_status = self.file_status.get(folder["id"])
                 if mirror_status and mirror_status != "Original and sync folder match":
                     label = mirror_status
-                rows[folder["id"]] = (" › ".join(parts), label)
+                rows[folder["id"]] = (parts[-1], "Copy once" if copy else "Two-way sync", label)
             self.fill(self.sync_table, rows)
+            if self.pending_transfer in rows:
+                self.sync_table.selection_set(self.pending_transfer)
+                self.sync_table.see(self.pending_transfer)
+                self.pending_transfer = None
+            self.update_transfer_actions()
             if not self.file_operation:
                 self.status.set("Sync engine running")
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -832,7 +889,6 @@ class Vian:
 
     @staticmethod
     def fill(table, rows, images=None):
-        current = table.selection()
         old = set(table.get_children())
         for index, (key, values) in enumerate(rows.items()):
             options = {"values": values, "tags": ("alternate",) if index % 2 else ()}
@@ -845,8 +901,6 @@ class Vian:
                 table.insert("", "end", iid=key, **options)
         for key in old:
             table.delete(key)
-        if current and table.exists(current[0]):
-            table.selection_set(current)
 
     def navigate(self, folder=None):
         try:
@@ -867,6 +921,21 @@ class Vian:
             rows[key] = (entry.name if folder is not None else str(entry),
                          "Drive" if folder is None else "Folder" if entry.is_dir() else entry.suffix.upper() or "File")
         self.fill(self.browser, rows, self.browser_icons)
+        self.update_file_actions()
+
+    def update_file_actions(self, _=None):
+        key = self.selected(self.browser)
+        path = self.paths.get(key)
+        selection = path is not None and path != Path(path.anchor)
+        local = selection and ctypes.windll.kernel32.GetDriveTypeW(path.anchor) in (2, 3)
+        folder = local and self.browser.set(key, "Type") == "Folder"
+        for button, enabled in ((self.copy_once_button, local), (self.sync_button, local),
+                                (self.share_button, folder), (self.local_copy_button, selection)):
+            button.state(["!disabled" if enabled else "disabled"])
+        if selection:
+            self.file_choice.set(path.name)
+        else:
+            self.file_choice.set("Open a drive and select a file or folder.")
 
     def go_to(self):
         value = self.current_path.get().strip()
@@ -908,6 +977,15 @@ class Vian:
         if selected:
             self.run(lambda: self.set_sync_library(Path(selected)))
 
+    def open_library(self):
+        def open_folder():
+            if self.pairing.library is not None and not self.library.is_dir():
+                raise OSError("The incoming folder is unavailable. Reconnect its drive or choose another location.")
+            self.library.mkdir(parents=True, exist_ok=True)
+            os.startfile(self.library)
+
+        self.run(open_folder)
+
     def set_sync_library(self, path):
         if path is not None:
             path = path.resolve(strict=True)
@@ -919,17 +997,17 @@ class Vian:
             self.pairing.set_library(path)
             self.library = path or self.default_library
         self.library_display.set(str(self.library))
-        self.pair_status.set("New incoming syncs and copies will use this folder.")
+        self.transfer_tip.set("New copies and syncs arriving on this PC will use this folder.")
 
     def enable_sync(self):
         if self.install_button.instate(["disabled"]):
             return
         self.enable_setup_buttons(False)
-        self.setup_status.set("Allowing Tailscale sync · approve Windows administrator access if prompted")
+        self.setup_status.set("Allowing incoming copies and syncs · approve Windows administrator access if prompted")
 
         def finished(_, error):
             self.enable_setup_buttons(True)
-            self.setup_status.set(error or "Same-account sync is available while Desk to Desk is running.")
+            self.setup_status.set(error or "This PC can now receive file transfers from PCs on your Tailscale account.")
 
         self.background(lambda _: windows_setup.enable_sync_firewall(force=True), finished)
 
@@ -1010,15 +1088,28 @@ class Vian:
 
             self.run(forget)
 
-    def choose_peers(self, choices, copy=False):
+    def choose_peers(self, path, choices, *, copy):
         dialog = tk.Toplevel(self.window)
-        dialog.title("Copy to computers" if copy else "Sync to computers")
+        dialog.title("Copy once" if copy else "Sync both ways")
         dialog.transient(self.window)
         set_titlebar(dialog)
         dialog.grab_set()
+        ttk.Label(dialog, text=path.name, style="Section.TLabel", wraplength=530).pack(anchor="w", padx=16, pady=(12, 4))
+        ttk.Label(dialog, wraplength=530, justify="left", text=(
+            "Select the PCs to receive a separate copy. Later changes stay on the PC you edit."
+            if copy else "Select the PCs to sync with. Saved changes will travel in both directions."
+        )).pack(anchor="w", padx=16, pady=(0, 8))
+        ttk.Label(dialog, text="Destination PCs", style="Section.TLabel").pack(anchor="w", padx=16)
         options = {label: tk.BooleanVar(value=len(choices) == 1) for label in choices}
         for label, selected in options.items():
-            ttk.Checkbutton(dialog, text=label, variable=selected).pack(anchor="w", padx=16, pady=5)
+            ttk.Checkbutton(dialog, text=label, variable=selected).pack(anchor="w", padx=16, pady=3)
+        ttk.Label(dialog, style="Quiet.TLabel", wraplength=530, justify="left", text=(
+            "Find the files in Transfers on the receiving PC. Keep Desk to Desk open on both PCs."
+        )).pack(anchor="w", padx=16, pady=(8, 0))
+        if any(isinstance(target, str) for target in choices.values()):
+            ttk.Label(dialog, style="Quiet.TLabel", wraplength=530, justify="left", text=(
+                "If you include a manually paired PC, accept the invitation on each receiving PC."
+            )).pack(anchor="w", padx=16, pady=(4, 0))
         selected_peers = []
 
         def confirm():
@@ -1028,7 +1119,8 @@ class Vian:
 
         buttons = ttk.Frame(dialog, padding=(16, 10))
         buttons.pack(anchor="w")
-        ttk.Button(buttons, text="Start copy" if copy else "Start sync", command=confirm).pack(side="left")
+        ttk.Button(buttons, text="Send copy" if copy else "Start sync", style="Action.TButton",
+                   command=confirm).pack(side="left")
         ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="left", padx=6)
         dialog.bind("<Escape>", lambda _: dialog.destroy())
         self.window.wait_window(dialog)
@@ -1037,7 +1129,7 @@ class Vian:
     def offer_selection(self, *, copy=False):
         path = self.paths.get(self.selected(self.browser))
         if path is None or not self.device_id:
-            messagebox.showinfo("Send files", "Select a local file or folder after the sync engine has started.",
+            messagebox.showinfo("Send files", "Select a file or folder on this PC and wait for Desk to Desk to finish starting.",
                                 parent=self.window)
             return
         if self.pair_busy or self.file_operation:
@@ -1054,22 +1146,28 @@ class Vian:
                     choices[f"{name}  ·  {device_id[:7]} (paired)"] = device_id
             if not choices:
                 self.pair_busy = False
-                messagebox.showinfo("Send files", error or "No other PCs found on your Tailscale account.",
-                                    parent=self.window)
+                messagebox.showinfo("No destination PCs found", (
+                    "Open Desk to Desk on both PCs and sign in to the same Tailscale account in Setup. "
+                    "On the receiving PC, use Setup → Enable incoming transfers, then try again."
+                    + (f"\n\n{error}" if error else "")
+                ), parent=self.window)
                 return
             try:
-                selected = self.choose_peers(choices, copy)
+                selected = self.choose_peers(path, choices, copy=copy)
             finally:
                 self.pair_busy = False
             if selected:
                 def send():
                     automatic = all(isinstance(target, tuple) for target in selected)
-                    peers = [target if isinstance(target, str) else self.pairing.pair(target, self.device_id)
-                             for target in selected]
-                    self.register_selection(path, list(dict.fromkeys(peers)), copy=copy, automatic=automatic)
+                    try:
+                        peers = [target if isinstance(target, str) else self.pairing.pair(target, self.device_id)
+                                 for target in selected]
+                    except OSError as error:
+                        raise OSError("Couldn’t reach Desk to Desk on the destination PC. Keep it open and check "
+                                      "Setup → Enable incoming transfers there.\n\n" + str(error)) from error
+                    return self.register_selection(path, list(dict.fromkeys(peers)), copy=copy, automatic=automatic)
 
-                self.run_file_action("Preparing copy…" if copy else "Preparing sync…", send,
-                                     "Copy started" if copy else "Sync started")
+                self.run_file_action("Preparing copy…" if copy else "Preparing sync…", send, self.show_transfer)
 
         self.background(lambda _: self.pairing.discover(self.device_id), discovered)
 
@@ -1117,6 +1215,14 @@ class Vian:
                 self.register_single_file(absolute, peers, label, share_id)
         else:
             self.engine.share(share_id, label, absolute, peers)
+        return share_id
+
+    def show_transfer(self, share_id):
+        self.pending_transfer = share_id
+        self.transfer_tabs.select(0)
+        self.select_page("sync")
+        self.transfer_tip.set("Transfer started. Watch for it here, and open Transfers on the receiving PC to find the files.")
+        return "Transfer started"
 
     def register_single_file(self, absolute, peers, label, share_id):
         for entry in self.job_root.glob("*.json"):
@@ -1138,11 +1244,76 @@ class Vian:
             raise
 
     def sync_action(self):
+        if self.selected(self.sync_table) in self.offers:
+            self.accept_selected_transfer()
+        else:
+            self.open_transfer()
+
+    def working_folder(self, key, folder, *, open_original=False):
+        path = Path(folder["path"])
+        if copy_label(folder["label"]) and folder["type"] == "sendonly":
+            return None
+        if path == USER_ROOT / "single-files" / key:
+            job = json.loads((self.job_root / (key + ".json")).read_text(encoding="utf-8"))
+            original = find_original(job) if open_original else Path(job["original"])
+            if original is None:
+                raise OSError("Reconnect the drive containing the original file.")
+            return original.parent
+        return path
+
+    def update_transfer_actions(self, _=None):
         key = self.selected(self.sync_table)
-        if key in self.offers:
-            self.run(lambda: self.accept(key, *self.offers[key]))
-        elif key in self.shares:
-            self.run(lambda: os.startfile(self.shares[key]["path"]))
+        folder = self.shares.get(key)
+        offer = self.offers.get(key)
+        path = None
+        stop_label = "Stop transfer…"
+        if folder:
+            status = self.sync_table.set(key, "Status")
+            try:
+                path = self.working_folder(key, folder)
+                tip = f"{status} · Working folder on this PC" if path else f"{status} · Open the original from Files."
+            except (OSError, ValueError, KeyError):
+                tip = "The original file’s location is unavailable."
+            if copy_label(folder["label"]):
+                stop_label = "Finish copy…" if self.copy_state.get(key) else "Cancel copy…"
+            else:
+                stop_label = "Stop sync…"
+        elif offer:
+            tip = f"{self.sync_table.set(key, 'Status')} · From {offer[3][0]}"
+        else:
+            tip = ("Select a transfer to see where its files are. Start a copy or sync in Files."
+                   if self.sync_table.get_children() else "No transfers yet. Start a copy or sync in Files, or send one from another PC.")
+        self.transfer_tip.set(tip)
+        self.transfer_path.set(str(path) if path else "")
+        if path:
+            self.transfer_location.pack(fill="x", pady=(0, 4), before=self.transfer_buttons)
+        else:
+            self.transfer_location.pack_forget()
+        self.transfer_stop.configure(text=stop_label)
+        self.transfer_open.configure(text="Accept invitation…" if offer else "Open working folder")
+        conflict = self.conflict_status.get()
+        if conflict:
+            self.transfer_conflict_notice.pack(anchor="w")
+        else:
+            self.transfer_conflict_notice.pack_forget()
+        for button, enabled in ((self.transfer_open, path or offer), (self.transfer_stop, folder),
+                                (self.transfer_conflict, conflict)):
+            button.state(["!disabled" if enabled else "disabled"])
+
+    def open_transfer(self):
+        key = self.selected(self.sync_table)
+        if folder := self.shares.get(key):
+            def open_folder():
+                path = self.working_folder(key, folder, open_original=True)
+                if path is not None:
+                    os.startfile(path)
+
+            self.run(open_folder)
+
+    def accept_selected_transfer(self):
+        key = self.selected(self.sync_table)
+        if offer := self.offers.get(key):
+            self.run(lambda: self.accept(key, *offer))
 
     def accept(self, share_id, peer, label, parts, single):
         copy = copy_label(label)
@@ -1151,7 +1322,7 @@ class Vian:
             default = next_copy_path(default, single)
         choice = messagebox.askyesnocancel(
             "Accept copy" if copy else "Accept sync",
-            f"{'Receive a one-time copy' if copy else 'Start two-way sync'} here?\n\n{default}\n\n"
+            f"{'Receive a one-time copy' if copy else 'Start two-way sync'} from {parts[0]} here?\n\n{default}\n\n"
             "Choose Yes to use this path, or No to pick a parent folder.",
             parent=self.window,
         )
@@ -1238,11 +1409,14 @@ class Vian:
             complete = self.copy_state.get(key)
         if copy and not complete:
             action = "Cancel this copy"
+            effect = "The transfer will stop. Files already received may be incomplete."
         elif copy:
             action = "Finish this copy"
+            effect = "The completed copy will stay on the receiving PC."
         else:
             action = "Stop syncing this selection"
-        if not messagebox.askyesno(action, f"{action}?\n\nFiles already on either PC will stay there.",
+            effect = "Files already on either PC will stay there. Future saves will stay on the PC you edit."
+        if not messagebox.askyesno(action, f"{action}?\n\n{effect}",
                                    parent=self.window):
             return
 
@@ -1256,8 +1430,9 @@ class Vian:
 
         self.run_file_action("Removing transfer…", stop, "Removed transfer")
 
-    def check_copy_finished(self, key):
-        status = self.engine.call("db/status", folder=key)
+    def check_copy_finished(self, key, status=None):
+        if status is None:
+            status = self.engine.call("db/status", folder=key)
         if status.get("state") == "idle" and status.get("globalTotalItems") and not status.get("needTotalItems"):
             self.copy_state[key] = True
 
@@ -1277,33 +1452,22 @@ class Vian:
     def make_accessible(self):
         folder = self.paths.get(self.selected(self.browser))
         if folder is None or not folder.is_dir() or folder == Path(folder.anchor):
-            messagebox.showinfo("Make folder accessible", "Select a project folder below a local drive root.",
+            messagebox.showinfo("Share live folder", "Select a folder inside a drive on this PC.",
                                 parent=self.window)
             return
         self.run(lambda: self.prepare_live_share(folder))
 
     def prepare_live_share(self, folder):
         if folder.resolve() != folder or ctypes.windll.kernel32.GetDriveTypeW(folder.anchor) not in (2, 3):
-            raise ValueError("Choose a regular local project folder.")
+            raise ValueError("Choose a regular folder on a drive on this PC.")
         if folder == USER_ROOT or USER_ROOT in folder.parents or folder in USER_ROOT.parents:
             raise ValueError("Choose a project outside Desk to Desk’s application files.")
         if not self.tailnet_choices:
             raise ValueError("Connect Tailscale on both PCs and refresh devices in Setup.")
-        peer = self.pick_tailnet_peer("Make folder accessible")
-        if not peer:
+        details = self.live_share_details(folder)
+        if details is None:
             return
-        name = simpledialog.askstring("Make folder accessible", "Share name (letters, numbers, _ or -)",
-                                      parent=self.window)
-        if not name:
-            return
-        account = simpledialog.askstring("Make folder accessible", r"Windows account allowed to write (PC\User)",
-                                         initialvalue=f"{socket.gethostname()}\\{os.getenv('USERNAME', '')}",
-                                         parent=self.window)
-        if not account or not messagebox.askyesno(
-                "Make folder accessible",
-                f"Share {folder} with {peer}?\n\nWindows will grant {account} writable access.",
-                parent=self.window):
-            return
+        peer, name, account = details
 
         def create():
             remote_desktop.check_peer(windows_setup.read_tailnet(), peer)
@@ -1318,30 +1482,66 @@ class Vian:
         def ready(address):
             self.window.clipboard_clear()
             self.window.clipboard_append(address)
-            messagebox.showinfo("Folder accessible", f"Share path copied to the clipboard.\n\n{address}",
-                                parent=self.window)
-            return f"Folder accessible · {address}"
+            messagebox.showinfo("Live folder is ready", (
+                f"The address is copied to your clipboard.\n\n{address}\n\n"
+                "Send it to the other PC. There, open Live folders and paste it to open the original folder "
+                "in File Explorer or map it as a drive."
+            ), parent=self.window)
+            return f"Live folder ready · {address}"
 
         self.run_file_action("Creating Windows share…", create, ready)
 
-    def pick_tailnet_peer(self, title):
+    def live_share_details(self, folder):
         dialog = tk.Toplevel(self.window)
-        dialog.title(title)
+        dialog.title("Share live folder")
         dialog.transient(self.window)
         set_titlebar(dialog)
         dialog.grab_set()
+        form = ttk.Frame(dialog, padding=(16, 12))
+        form.pack(fill="both", expand=True)
+        ttk.Label(form, text=str(folder), style="Section.TLabel", wraplength=490).pack(anchor="w")
+        ttk.Label(form, wraplength=490, justify="left", text=(
+            "The selected PC can open this original folder. Saves and deletions happen directly on this drive."
+        )).pack(anchor="w", pady=(4, 7))
         options = list(self.tailnet_choices)
         choice = tk.StringVar(value=options[0] if len(options) == 1 else "")
-        ttk.Label(dialog, text="Choose the computer").pack(anchor="w", padx=14, pady=(12, 4))
-        ttk.Combobox(dialog, values=options, textvariable=choice, state="readonly", width=42).pack(padx=14)
-        result = []
-        def select():
-            if address := self.tailnet_choices.get(choice.get()):
-                result.append(address)
+        default_name = re.sub(r"[^A-Za-z0-9_-]", "-", folder.name)[:40].strip("-")
+        name = tk.StringVar(value=default_name or "Shared-folder")
+        account = tk.StringVar(value=f"{socket.gethostname()}\\{os.getenv('USERNAME', '')}")
+        ttk.Label(form, text="PC that can open the folder").pack(anchor="w", pady=(7, 3))
+        ttk.Combobox(form, values=options, textvariable=choice, state="readonly", width=48).pack(fill="x")
+        ttk.Label(form, text="Share name").pack(anchor="w", pady=(8, 3))
+        ttk.Entry(form, textvariable=name).pack(fill="x")
+        ttk.Label(form, text="Windows account on this PC").pack(anchor="w", pady=(8, 3))
+        ttk.Entry(form, textvariable=account).pack(fill="x")
+        ttk.Label(form, style="Quiet.TLabel", wraplength=490, justify="left", text=(
+            "Use an account that can edit this folder. The other PC may need this account’s Windows password."
+        )).pack(anchor="w", pady=(5, 7))
+        problem = tk.StringVar()
+        ttk.Label(form, textvariable=problem, style="Quiet.TLabel", wraplength=490).pack(anchor="w")
+        result = None
+
+        def confirm():
+            nonlocal result
+            address = self.tailnet_choices.get(choice.get())
+            share_name, user = name.get().strip(), account.get().strip()
+            if not address:
+                problem.set("Select the PC that should have access.")
+            elif not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", share_name):
+                problem.set("Use up to 40 letters, numbers, hyphens, or underscores for the share name.")
+            elif not re.fullmatch(r"[^\\]+\\[^\\]+", user):
+                problem.set(r"Use a Windows account in PC\User format.")
+            else:
+                result = address, share_name, user
                 dialog.destroy()
-        ttk.Button(dialog, text="Choose", command=select).pack(pady=12)
+
+        buttons = ttk.Frame(form)
+        buttons.pack(anchor="w", pady=(6, 0))
+        ttk.Button(buttons, text="Share folder", style="Action.TButton", command=confirm).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="left", padx=6)
+        dialog.bind("<Escape>", lambda _: dialog.destroy())
         self.window.wait_window(dialog)
-        return result[0] if result else None
+        return result
 
     def open_live(self, *, browse=False):
         def open_share():
@@ -1356,12 +1556,30 @@ class Vian:
         self.run(open_share)
 
     def map_live(self):
+        value = self.live_path.get()
+
         def map_share():
-            address = private_unc(self.live_path.get())
+            address = private_unc(value)
             remote_desktop.check_peer(windows_setup.read_tailnet(), ntpath.splitdrive(address)[0][2:].split("\\", 1)[0])
-            subprocess.Popen([str(windows_setup.system_binary("net.exe")), "use", "*", address, "/persistent:no"],
-                             creationflags=subprocess.CREATE_NEW_CONSOLE)
-        self.run(map_share)
+            occupied = {drive.drive for drive in drive_roots()}
+            letter = next((f"{letter}:" for letter in "ZYXWVUTSRQPONMLKJIHGFED" if f"{letter}:" not in occupied), None)
+            if letter is None:
+                raise OSError("Free a drive letter in File Explorer and try again.")
+            result = subprocess.run(
+                [str(windows_setup.system_binary("net.exe")), "use", letter, address, "/persistent:no"],
+                creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=20,
+            )
+            if result.returncode:
+                raise OSError("Couldn’t map the folder. Open it in File Explorer first to sign in, then try again."
+                              f"\n\n{result.stdout.strip()}")
+            return letter
+
+        def mapped(letter):
+            self.live_status.set(f"Mapped as {letter} · Find it under This PC in File Explorer or your app’s Open dialog.")
+            return f"Live folder mapped as {letter}"
+
+        self.run_file_action("Mapping folder…", map_share, mapped)
 
     def monitor(self):
         conflicts = []

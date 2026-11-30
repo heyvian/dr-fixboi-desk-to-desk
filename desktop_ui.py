@@ -110,6 +110,9 @@ def theme(window):
     style.configure("Footer.TLabel", background="#f3ebdf", foreground=MUTED, font=("Segoe UI", 9))
     style.configure("TSeparator", background=LINE)
     style.configure("Rail.TSeparator", background="#493555")
+    style.configure("TNotebook", bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
+    style.configure("TNotebook.Tab", padding=(12, 6), background="#f3ebdf", foreground=MUTED)
+    style.map("TNotebook.Tab", background=[("selected", LAVENDER)], foreground=[("selected", INK)])
     style.configure("Rail.TMenubutton", background=SHELL, arrowcolor=SHELL_MUTED, foreground=SHELL_TEXT,
                     bordercolor=SHELL, lightcolor=SHELL, darkcolor=SHELL, relief="flat", padding=(10, 7))
     style.map("Rail.TMenubutton", background=[("active", SHELL_HOVER), ("pressed", SHELL_SELECTED)],

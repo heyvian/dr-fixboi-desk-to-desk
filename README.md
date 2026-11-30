@@ -1,8 +1,8 @@
 # Dr. FixBoi®’s Desk to Desk
 
-Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
+Desk to Desk connects your Windows PCs. Run apps remotely, send files from a USB drive, keep working copies in sync, or open a folder directly from the other PC.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.4.1)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.5.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.5.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.5.0)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -10,16 +10,53 @@ The preview targets Windows 10 and 11 on x64. You’ll need administrator access
 
 1. On both PCs, run **Desk-to-Desk-Windows-x64-Setup.exe**. Setup installs Desk to Desk for your Windows user and adds it to the Start menu and Windows Installed apps. If you use the ZIP, extract the complete archive and run **Launch.cmd** to open it directly or **Install Desk to Desk.cmd** to create a Start menu shortcut.
 2. In **Setup**, choose **Install and connect**. Desk to Desk checks for Tailscale and RustDesk, downloads either official installer if missing, verifies its SHA-256 checksum, and opens the Windows installer. It starts Tailscale on this PC before checking whether you’re connected. Approve the Windows administrator prompts and sign into the same Tailscale account on both PCs in your browser. If Windows asks you to restart, reopen Desk to Desk afterward and choose **Install and connect** again.
-3. On the **home PC**, choose **Open RustDesk to set password** in Setup. In RustDesk, choose **⋮ → Settings → Security → Set permanent password**. Then select the laptop in Desk to Desk’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. Desk to Desk starts the RustDesk service if needed, sets it to use the permanent password, and enables Direct IP access on TCP 21118 for the selected laptop. Keep the home PC awake.
-4. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while Desk to Desk stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
+
+### Set up remote desktop
+
+1. On the **home PC**, choose **Open RustDesk to set password** in Setup. In RustDesk, choose **⋮ → Settings → Security → Set permanent password**. Then select the laptop in Desk to Desk’s Setup, choose **Configure this PC as host**, and approve the Windows prompt. Desk to Desk starts the RustDesk service if needed, sets it to use the permanent password, and enables Direct IP access on TCP 21118 for the selected laptop. Keep the home PC awake.
+2. On the **laptop**, choose the home PC in **Remote Desktop**, then **Connect**. Enter the password in RustDesk. The remote session opens in a separate window while Desk to Desk stays available for files. You can refresh the device list in Setup if a PC was just added to Tailscale.
 
 Desk to Desk lets RustDesk and Tailscale handle your passwords and sign-in. No router port forwarding or separately rented relay is required for this configuration. Open RustDesk’s **Display** settings to turn on **Show displays as individual windows**. If the laptop has an external monitor, you can also enable **Use all my displays for the remote session**. The home PC needs an active second display for two independent remote screens, which can be a virtual display or an HDMI dummy adapter. See [RustDesk’s display options](https://rustdesk.com/docs/en/self-host/client-configuration/advanced-settings/#displays-as-individual-windows).
+
+If RustDesk says **Your IP is blocked by the peer**, select the connecting laptop in **Setup** on the home PC and run **Configure this PC as host** again. Do this after updating if you previously configured the host on an older version, or if you are connecting from a different laptop.
 
 ### If browser sign-in finishes but the PC is missing
 
 Use **Setup → Sign in to Tailscale** to retry on the affected PC without reinstalling either tool. Desk to Desk waits for the local Tailscale connection. **Open Tailscale** starts its Windows tray app so you can check the account or use its **Log in** or **Connect** action.
 
 If Setup reports that the PC needs approval, approve that device in the [Tailscale Machines page](https://login.tailscale.com/admin/machines), then choose **Refresh devices**. If Setup shows a Tailscale IP but zero other devices, check that both PCs joined the same Tailscale network.
+
+## Send files between PCs
+
+Keep Desk to Desk running on both PCs and sign in to the same Tailscale account. This works with or without a remote desktop session. Start on the **PC that has the files**. In **Files**, open a local or USB drive and select a file or folder.
+
+| Choose in Files | What happens | Where to look on the other PC |
+| --- | --- | --- |
+| **Copy once** | Sends a separate copy. Later edits stay on the PC where you make them. | **Transfers → Activity**. Wait for **Copy complete**, select the row, and choose **Open working folder**. |
+| **Sync both ways** | Creates a local working copy on the other PC. Saved changes travel in both directions. | **Transfers → Activity**. Wait for **Up to date**, select the row, and choose **Open working folder**. |
+| **Share live folder** | Lets another PC open and edit the original folder over the network. The PC holding it and its drive must stay online. | **Live folders**. Paste the shared address and open it in File Explorer or map it as a drive. |
+
+**Copy to this PC** saves a separate copy to a folder you choose on the PC you’re using. It is also available when browsing a live folder.
+
+### Copy or sync and find the result
+
+1. On the sending PC, choose **Copy once** or **Sync both ways**, select the destination PCs, and confirm. Desk to Desk pairs PCs on the same Tailscale account and starts receiving automatically. **Transfers** opens so you can check progress.
+2. On the receiving PC, open **Transfers → Activity** and select the transfer. The path below the table shows where its files are on that PC. **Open working folder** opens that location in File Explorer. On the sending PC, keep opening the original files.
+3. **Incoming files on this PC** shows the base folder for new arrivals. It defaults to **Desk to Desk** in your Windows user folder on a fresh install. Choose **Change location…** to point future arrivals to another folder or local drive. Desk to Desk preserves the sending PC name, drive label, and folder hierarchy. Existing transfers stay at their current paths.
+
+For example, to use files from a USB drive plugged into your laptop, start the transfer on the laptop and choose your desktop. Open the desktop’s **Transfers** page to find the local copy. If your files reference other files, such as images or data, send their containing folder to preserve relative paths.
+
+- If a destination is missing or unreachable, confirm both PCs appear in **Setup → Refresh devices**. On the receiving PC, choose **Setup → Enable incoming transfers** and approve Windows administrator access. This is useful if you first connected Tailscale after installing or are running from the ZIP. Keep the destination app running when starting the transfer.
+- Manually paired PCs can be managed in **Transfers → Paired PCs**. If a row is marked **Invitation to accept**, select it and choose **Accept invitation…** on the receiving PC. Use **Setup → Display name…** to distinguish PCs with the same name.
+- When editing a synced file, wait for **Up to date** before switching PCs. Folder sync also propagates renames and deletions. If simultaneous edits conflict, Desk to Desk preserves both versions. Use **Review conflict** to find them. Syncthing retains up to five versions of files replaced or removed by a remote peer in the hidden **.stversions** folder.
+- Keep Desk to Desk running on the source PC for single-file sync. It can stay in the tray. Files already received remain usable while the other PC or drive is offline. Sync resumes when both sides are available. Reconnect USB folders at their original drive letter.
+- When a one-time copy is complete, **Finish copy…** clears its transfer entry on this PC. Finishing on the sender also removes the temporary send copy. **Stop sync…** keeps existing files on both PCs and stops future changes from syncing.
+
+### Open a live folder in an app
+
+1. On the PC holding the folder, select it in **Files** and choose **Share live folder…**. Select the PC that should have access, confirm the share name and an account on the source PC that can edit the folder, then approve the Windows prompt.
+2. Send the copied folder address to the other PC. That PC opens **Live folders**, pastes the address, and chooses **Open in File Explorer**. If Windows prompts, use the source PC’s Windows account and password.
+3. Choose **Map a drive letter** to open or save through **This PC** in an app’s file picker. Edits go directly to the source folder. Desk to Desk uses an encrypted Windows share and scopes its new firewall rule to the selected Tailscale peer. To retire a share, remove it in Windows **Computer Management → Shared Folders → Shares**, then remove its Desk to Desk rule in **Windows Defender Firewall with Advanced Security**.
 
 ## Run Desk to Desk in the background
 
@@ -38,34 +75,6 @@ To uninstall the setup version, open Windows **Settings → Apps → Installed a
 ## Recover or wake the home PC
 
 Use **Recovery** to start Tailscale and RustDesk remotely while the home PC is online. **Wake home PC** can wake supported hardware from full shutdown when a wake sender stays online on your home network. The internet features use an HTTPS relay. [Recovery and Wake-on-LAN setup](RECOVERY.md)
-
-## Copy or sync project files
-
-Install v0.3.9 or later on both PCs, connect them to your Tailscale account, and leave Desk to Desk running. Windows Setup enables a firewall rule for TCP 22279 on the Tailscale interface and may ask for Windows administrator permission once. If you use the ZIP or connect Tailscale later, use **Setup → Enable Tailscale sync** on the PC that will receive connections. The rule uses Tailscale IPv4 addresses and the app verifies that the other device belongs to the same Tailscale user. Tagged and shared devices remain eligible for manual pairing.
-
-Choose a file or folder in **Browse drives** and select the destination PC. Desk to Desk pairs it automatically and starts the transfer in its sync library. You can also use **Computers & sync → Pair a computer…** to pair separately. Use **Setup → Display name…** to give your PC a name other Desk to Desk devices will see. The default is the Windows computer name. The picker includes each device’s Tailscale IP to distinguish identical names.
-
-- **Sync selected file or folder** keeps both copies current. Automatic sync preserves the source PC display name, drive label, and folder hierarchy. If that destination is already in use, Desk to Desk chooses a new folder.
-- **Copy once to PC** sends a snapshot of the selection. You can work from the copy as soon as the destination has it. Subsequent edits on either PC stay with that copy. Use **Stop sync / Finish copy…** to remove the completed transfer from Desk to Desk. Finishing on the sending PC removes its temporary snapshot while keeping the source file and the copies already received.
-- **Copy to this PC** copies the selection to a folder you choose. This works with local files and files you are browsing through a live share. Desk to Desk leaves existing destination files in place.
-- **Stop sync / Finish copy…** also stops an ongoing sync job and keeps existing files on both PCs.
-
-For older versions and manually paired PCs, use **Copy my device ID** and **Pair with ID…**. Manual invitations and earlier invitations can be accepted from **Computers & sync** with a destination folder of your choice.
-
-On a fresh install, the default transfer library is the **Desk to Desk** folder in your Windows user folder. Existing Drive Link or VIAN libraries and sync settings carry over. On each PC, use **Computers & sync → Default sync location → Change…** to pick a folder or drive for future incoming syncs and copies. Existing transfers keep their paths. If the selected drive is disconnected, incoming transfers wait for it. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
-
-Save in Rhino on the home PC and Desk to Desk updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and Desk to Desk resumes. Keep Desk to Desk running on the original PC for single-file sync. It can stay in the tray while it watches for changes. Whole-folder transfers can continue through the sync engine after you exit Desk to Desk. Reconnect USB folders with their original drive letter.
-
-Folder sync propagates renames and deletions. The sync engine retains up to five versions of files replaced or deleted by a remote peer in the hidden **.stversions** folder. If both copies change before syncing, Desk to Desk preserves both versions and flags a conflict. **Review conflict** opens the files so you can pick which version to keep. Unsaved edits and merely having Rhino open do not trigger a conflict alert.
-
-## Give Rhino direct access to a folder
-
-1. On the source PC, select a folder in **Browse drives** and choose **Make folder accessible…**. Select the destination PC and enter a share name and a Windows account from the source PC that has permission to write there. Approve the Windows administrator prompt.
-2. Desk to Desk creates a writable Windows share configured to require SMB encryption and adds a firewall allow rule scoped to that Tailscale peer. Desk to Desk copies the share address to your clipboard. Existing firewall rules still apply.
-3. Paste the address into **Live access** on the other PC. Choose **Browse in Desk to Desk**, **Open in File Explorer**, or **Map a drive letter**. If Windows needs credentials, first open it in File Explorer and sign in with the source PC’s Windows account and password. Once it is mapped, select the drive in Rhino’s **File → Open**.
-4. To retire a share, remove it from Windows Computer Management under **Shared Folders → Shares**, then remove its **Desk to Desk** firewall rule in Windows Defender Firewall with Advanced Security.
-
-Both PCs and the source drive must stay online for live access. Share only folders you intend the other Windows account to access. Choose sync for a project that needs to stay workable while the source drive is disconnected.
 
 ## Credits
 

@@ -43,7 +43,9 @@ try {
     }
     $ruleName = 'DrFixBoi-VIAN-RustDesk'
     if ((Read-Option 'direct-server') -eq 'Y') { Set-Option 'direct-server' 'N' }
-    Set-Option 'whitelist' $PeerAddress
+    # RustDesk's dual-stack listener can report the same IPv4 peer as an IPv6-mapped address.
+    $mappedPeer = [ipaddress]::Parse($PeerAddress).MapToIPv6().IPAddressToString
+    Set-Option 'whitelist' "$PeerAddress/32,$($mappedPeer)/128"
     Set-Option 'approve-mode' 'password'
     Set-Option 'verification-method' 'use-permanent-password'
     Set-Option 'direct-access-port' '21118'
