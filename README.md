@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.4.0)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.4.1)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -30,6 +30,8 @@ Closing the window sends Desk to Desk to the tray by default. Use **App menu →
 ## Update or uninstall Desk to Desk
 
 Desk to Desk checks this repository’s GitHub Releases at startup, including previews. It asks before downloading a newer setup executable, verifies GitHub’s SHA-256 digest, and opens Windows Setup. You can check manually in **Setup → Check for updates**. Settings, paired PCs, and sync jobs stay in your Windows user profile when you switch from the ZIP or install an update.
+
+If v0.3.7 reports that it is up to date, choose **Exit Desk to Desk** from the tray menu and run the current Windows Setup over your existing installation. The old updater stopped recognizing new installers after the repository was renamed.
 
 To uninstall the setup version, open Windows **Settings → Apps → Installed apps** and uninstall **Desk to Desk**. On Windows 10, use **Apps & features**. Setup leaves your files, settings, Tailscale, and RustDesk in place.
 

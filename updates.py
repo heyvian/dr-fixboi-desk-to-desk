@@ -9,9 +9,14 @@ import tempfile
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-REPOSITORY = "heyvian/dr-fixboir-desk-to-desk"
-RELEASES_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
+# GitHub keeps this repository ID when its name changes.
+RELEASES_PATH = "/repositories/1476924815/releases"
+RELEASES_URL = f"https://api.github.com{RELEASES_PATH}?per_page=30"
 SETUP_NAME = "Desk-to-Desk-Windows-x64-Setup.exe"
+ASSET_URL = re.compile(
+    r"https://github\.com/heyvian/[A-Za-z0-9_-][A-Za-z0-9_.-]*/releases/download/(?P<tag>v[0-9.]+)/"
+    + re.escape(SETUP_NAME)
+)
 MAX_SETUP_BYTES = 150 * 1024**2
 DIGEST = re.compile(r"sha256:([a-f0-9]{64})")
 VERSION_PATTERN = re.compile(r"(?P<major>0|[1-9][0-9]{0,4})\.(?P<minor>0|[1-9][0-9]{0,4})\.(?P<patch>0|[1-9][0-9]{0,4})")
@@ -37,6 +42,7 @@ def select_update(releases, installed_version):
         raise ValueError("GitHub returned an unexpected release list.")
     latest = None
     latest_key = version_key(installed_version)
+    newer_installer = False
     for release in releases:
         tag = release.get("tag_name", "")
         if release.get("draft") or not tag.startswith("v") or not VERSION_PATTERN.fullmatch(tag[1:]):
@@ -45,17 +51,22 @@ def select_update(releases, installed_version):
         key = version_key(version)
         if key <= latest_key:
             continue
-        expected_url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{SETUP_NAME}"
         for asset in release.get("assets", []):
-            if (asset.get("name") != SETUP_NAME or asset.get("state") != "uploaded"
-                    or asset.get("browser_download_url") != expected_url):
+            if asset.get("name") != SETUP_NAME:
+                continue
+            newer_installer = True
+            url = asset.get("browser_download_url") or ""
+            match = ASSET_URL.fullmatch(url)
+            if asset.get("state") != "uploaded" or match is None or match["tag"] != tag:
                 continue
             digest = DIGEST.fullmatch(asset.get("digest") or "")
             size = asset.get("size")
             if digest and type(size) is int and 0 < size <= MAX_SETUP_BYTES:
-                latest = Update(version, expected_url, digest[1], size)
+                latest = Update(version, url, digest[1], size)
                 latest_key = key
                 break
+    if latest is None and newer_installer:
+        raise ValueError("GitHub lists a newer Windows installer, but its download details could not be verified.")
     return latest
 
 
@@ -66,8 +77,8 @@ def check(installed_version):
     })
     with urlopen(request, timeout=8) as response:
         origin = urlsplit(response.geturl())
-        if origin.hostname != "api.github.com" or origin.scheme != "https":
-            raise ValueError("The update check was redirected away from the GitHub API.")
+        if origin.netloc != "api.github.com" or origin.scheme != "https" or origin.path != RELEASES_PATH:
+            raise ValueError("The update check was redirected away from the Desk to Desk release feed.")
         data = response.read(2 * 1024**2 + 1)
     if len(data) > 2 * 1024**2:
         raise ValueError("GitHub returned a larger release list than expected.")
