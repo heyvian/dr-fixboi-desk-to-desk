@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
 PRODUCT = "Dr. FixBoi®’s Desk to Desk"
-VERSION = "0.3.8"
+VERSION = "0.3.9"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
 
@@ -103,21 +103,18 @@ class Engine:
             self.load_control_settings()
         except FileNotFoundError:
             return
-        try:
-            self.call("system/shutdown", "POST")
-        except URLError as error:
-            if isinstance(error.reason, ConnectionRefusedError):
-                return
-            if not isinstance(error.reason, TimeoutError):
-                raise
-        except (TimeoutError, ConnectionResetError, RemoteDisconnected):
-            pass  # The request may have reached Syncthing before its listener closed.
         deadline = time.monotonic() + 45
+        retry_shutdown = 0
         while time.monotonic() < deadline:
             if self.process is not None and self.process.poll() is not None:
                 return
             try:
-                self.call("system/ping")
+                if time.monotonic() >= retry_shutdown:
+                    # Retry if startup or a recovery process kept the API running.
+                    retry_shutdown = time.monotonic() + 5
+                    self.call("system/shutdown", "POST")
+                else:
+                    self.call("system/ping")
             except URLError as error:
                 if isinstance(error.reason, ConnectionRefusedError):
                     return

@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.8/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.8/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.3.8)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.9/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.9/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.3.9)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -39,7 +39,7 @@ Use **Recovery** to start Tailscale and RustDesk remotely while the home PC is o
 
 ## Copy or sync project files
 
-Install v0.3.8 or later on both PCs, connect them to your Tailscale account, and leave Desk to Desk running. Windows Setup enables a firewall rule for TCP 22279 on the Tailscale interface and may ask for Windows administrator permission once. If you use the ZIP or connect Tailscale later, use **Setup → Enable Tailscale sync** on the PC that will receive connections. The rule uses Tailscale IPv4 addresses and the app verifies that the other device belongs to the same Tailscale user. Tagged and shared devices remain eligible for manual pairing.
+Install v0.3.9 or later on both PCs, connect them to your Tailscale account, and leave Desk to Desk running. Windows Setup enables a firewall rule for TCP 22279 on the Tailscale interface and may ask for Windows administrator permission once. If you use the ZIP or connect Tailscale later, use **Setup → Enable Tailscale sync** on the PC that will receive connections. The rule uses Tailscale IPv4 addresses and the app verifies that the other device belongs to the same Tailscale user. Tagged and shared devices remain eligible for manual pairing.
 
 Choose a file or folder in **Browse drives** and select the destination PC. Desk to Desk pairs it automatically and starts the transfer in its sync library. You can also use **Computers & sync → Pair a computer…** to pair separately. Use **Setup → Display name…** to give your PC a name other Desk to Desk devices will see. The default is the Windows computer name. The picker includes each device’s Tailscale IP to distinguish identical names.
 

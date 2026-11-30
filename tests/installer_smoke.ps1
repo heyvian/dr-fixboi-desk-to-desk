@@ -8,6 +8,10 @@ function Run-Setup([string]$Executable) {
     ) -Wait -PassThru
     if ($process.ExitCode -ne 0) {
         Get-Content -LiteralPath $log -Tail 75
+        $engineLog = Join-Path $env:LOCALAPPDATA 'DrFixBoi/DriveLink/engine/launcher.log'
+        if (Test-Path -LiteralPath $engineLog) {
+            Get-Content -LiteralPath $engineLog -Tail 60
+        }
         throw "$Executable returned Windows exit code $($process.ExitCode)."
     }
 }
