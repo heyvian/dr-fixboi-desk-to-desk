@@ -20,7 +20,7 @@ import uuid
 from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT, VERSION
 from file_copy import copy_into, next_copy_path, snapshot
 from mirror import Mirror, drive_identity, find_original, save_job, seed
-from paths import decode_label, encode_label, mirror_path, private_unc, volume_name
+from paths import automatic_label, copy_label, decode_label, encode_label, mirror_path, private_unc, volume_name
 from recovery_ui import RecoveryPane
 import remote_desktop
 import sync_pairing
@@ -50,6 +50,8 @@ class Vian:
         self.window = window
         self.tray = None
         self.engine = Engine()
+        self.pairing = sync_pairing.Pairing(self.engine, USER_ROOT / "sync-pairing.json", socket.gethostname())
+        self.receive_lock = threading.Lock()
         self.job_root = USER_ROOT / "file-jobs"
         home = Path.home()
         self.library = next((home / name for name in ("Drive Link", "VIAN") if (home / name).is_dir()),
@@ -65,8 +67,10 @@ class Vian:
         self.folder = None
         self.paths = {}
         self.peers = {}
-        self.pair_cancel = None
+        self.pair_busy = False
         self.pair_status = tk.StringVar()
+        self.receiving = False
+        self.receive_errors = {}
         self.shares = {}
         self.offers = {}
         self.file_status = {}
@@ -346,6 +350,8 @@ class Vian:
                                         command=lambda: self.check_for_updates(manual=True))
         self.update_button.pack(side="left")
         ttk.Label(options, text=f"Desk to Desk {VERSION}", padding=(8, 0)).pack(side="left")
+        ttk.Button(options, text="Display name…", command=self.rename_sync).pack(side="left", padx=6)
+        ttk.Button(options, text="Enable Tailscale sync", command=self.enable_sync).pack(side="left")
         ttk.Label(parent, textvariable=self.update_status, wraplength=690).pack(anchor="w")
 
     def check_for_updates(self, *, manual=False):
@@ -395,7 +401,7 @@ class Vian:
             if error:
                 self.update_status.set(f"Couldn’t download the update · {error}")
                 return
-            if (self.file_operation or self.recovery_pane.busy or self.pair_cancel is not None
+            if (self.file_operation or self.recovery_pane.busy or self.pair_busy or self.receiving
                     or self.install_button.instate(["disabled"])):
                 self.update_status.set("Update downloaded. Finish the active setup or file operation, then check again.")
                 return
@@ -439,14 +445,22 @@ class Vian:
 
         def install(update):
             windows_setup.install_tools(update)
-            return windows_setup.connect_tailscale(update)
+            status = windows_setup.connect_tailscale(update)
+            if status.get("BackendState") == "Running" and not windows_setup.sync_firewall_enabled():
+                update("Allowing Tailscale sync · approve Windows administrator access if prompted")
+                try:
+                    windows_setup.enable_sync_firewall()
+                except OSError as error:
+                    status.update(DeskSyncError=str(error))
+            return self.named_tailnet(status)
 
         self.background(install, self.tailnet_finished, self.setup_status)
 
     def sign_in_tailscale(self):
         self.enable_setup_buttons(False)
         self.setup_status.set("Checking Tailscale on this PC…")
-        self.background(windows_setup.connect_tailscale, self.tailnet_finished, self.setup_status)
+        self.background(lambda update: self.named_tailnet(windows_setup.connect_tailscale(update)),
+                        self.tailnet_finished, self.setup_status)
 
     def open_tailscale(self):
         self.run(windows_setup.open_tailscale)
@@ -456,7 +470,21 @@ class Vian:
             return
         self.enable_setup_buttons(False)
         self.setup_status.set("Reading Tailscale devices…")
-        self.background(lambda _: windows_setup.read_tailnet(), self.tailnet_finished)
+        self.background(lambda _: self.named_tailnet(windows_setup.read_tailnet()), self.tailnet_finished)
+
+    def named_tailnet(self, status):
+        if not self.device_id:
+            return status
+        try:
+            targets = self.pairing.discover(self.device_id, status=status)
+        except (OSError, ValueError):
+            return status
+        names = {node: label.rsplit("  ·  ", 1)[0] for label, (_, node, _) in targets.items()}
+        devices = {}
+        for key, device in (status.get("Peer") or {}).items():
+            name = names.get(device.get("ID"))
+            devices[key] = {**device, "HostName": name} if name else device
+        return {**status, "Peer": devices}
 
     def tailnet_finished(self, status, error):
         self.enable_setup_buttons(True)
@@ -488,6 +516,8 @@ class Vian:
             self.desktop_address.set(self.tailnet_choices[choices[0]])
         self.own_tailnet_address = local
         self.local_address.set(f"This PC · {local}" if local else "Tailscale address will appear here.")
+        if not error and status.get("DeskSyncError"):
+            message += " · " + status["DeskSyncError"]
         self.setup_status.set(message)
 
     def copy_local_address(self):
@@ -650,6 +680,7 @@ class Vian:
             self.status.set(f"Sync engine unavailable · {error}")
             return
         self.status.set(f"{socket.gethostname()}  ·  Sync engine running")
+        threading.Thread(target=self.pairing.serve, args=(self.device_id, self.stopping), daemon=True).start()
         self.refresh()
 
     def refresh(self):
@@ -664,9 +695,13 @@ class Vian:
             folders = self.engine.call("config/folders")
             self.shares = {item["id"]: item for item in folders}
             self.offers = {}
+            known = self.pairing.known_devices()
+            stopped = self.pairing.stopped_transfers()
             rows = {}
             for share_id, devices in (self.engine.call("cluster/pending/folders") or {}).items():
-                for peer, offered in devices["offeredBy"].items():
+                if share_id in stopped:
+                    continue
+                for peer, offered in sorted(devices["offeredBy"].items(), key=lambda item: item[0] not in known):
                     if peer not in self.peers or not SHARE_ID.fullmatch(share_id):
                         continue
                     try:
@@ -674,11 +709,14 @@ class Vian:
                     except ValueError:
                         continue
                     self.offers[share_id] = (peer, offered["label"], parts, single)
-                    copy = offered["label"].startswith("VIAN Copy ")
+                    copy = copy_label(offered["label"])
+                    invitation = "Copy invitation" if copy else "Sync invitation"
                     rows[share_id] = (" › ".join(parts),
-                                      "Copy invitation · double-click to accept" if copy else
-                                      "Sync invitation · double-click to accept")
+                                      self.receive_errors.get(share_id) or
+                                      ("Receiving in the sync library" if peer in known and automatic_label(offered["label"]) else
+                                       f"{invitation} · double-click to accept"))
                     break
+            self.receive_same_account(known)
             try:
                 self.file_status, self.conflicts = self.conflict_queue.get_nowait()
             except queue.Empty:
@@ -697,7 +735,7 @@ class Vian:
                     continue
                 status = self.engine.call("db/status", folder=folder["id"])
                 remotes = [device["deviceID"] for device in folder["devices"] if device["deviceID"] != self.device_id]
-                copy = folder["label"].startswith("VIAN Copy ")
+                copy = copy_label(folder["label"])
                 if status["state"] != "idle":
                     label = status.get("error") or status["state"].capitalize()
                 elif self.copy_state.get(folder["id"]):
@@ -710,7 +748,8 @@ class Vian:
                     progress = [self.engine.call("db/completion", folder=folder["id"], device=peer)
                                 for peer in remotes]
                     if any(item.get("remoteState") in {"unknown", "notSharing"} for item in progress):
-                        label = "Waiting for invitation acceptance"
+                        label = ("Waiting for the receiving PC" if automatic_label(folder["label"])
+                                 else "Waiting for invitation acceptance")
                     elif status.get("needTotalItems", 0) or any(item.get("completion", 0) < 100 for item in progress):
                         label = "Transferring"
                     else:
@@ -787,63 +826,64 @@ class Vian:
             self.window.clipboard_append(self.device_id)
             self.pair_status.set("Device ID copied · paste it into Pair with ID on the other PC")
 
+    def rename_sync(self):
+        name = simpledialog.askstring(
+            "Display name", "Enter the name other Desk to Desk PCs will see. Leave blank for the computer name.",
+            initialvalue=self.pairing.name, parent=self.window,
+        )
+        if name is not None:
+            self.run(lambda: self.pairing.rename(name))
+
+    def enable_sync(self):
+        if self.install_button.instate(["disabled"]):
+            return
+        self.enable_setup_buttons(False)
+        self.setup_status.set("Allowing Tailscale sync · approve Windows administrator access if prompted")
+
+        def finished(_, error):
+            self.enable_setup_buttons(True)
+            self.setup_status.set(error or "Same-account sync is available while Desk to Desk is running.")
+
+        self.background(lambda _: windows_setup.enable_sync_firewall(force=True), finished)
+
     def pair(self):
-        if self.pair_cancel is not None:
-            self.pair_cancel.set()
-            self.pair_status.set("Cancelling pairing…")
+        if self.pair_busy or self.file_operation:
             return
         if not self.device_id:
             self.pair_status.set("Wait for the sync engine to start, then try again.")
             return
-        cancelled = self.pair_cancel = threading.Event()
-        self.pair_button.configure(text="Cancel pairing")
-        self.pair_status.set("Finding computers on Tailscale…")
+        self.pair_busy = True
+        self.pair_button.state(["disabled"])
+        self.pair_status.set("Finding computers on your Tailscale account…")
 
         def finish(message=""):
-            self.pair_cancel = None
-            self.pair_button.configure(text="Pair a computer…")
+            self.pair_busy = False
+            self.pair_button.state(["!disabled"])
             self.pair_status.set(message)
 
-        def discovered(result, error):
-            if cancelled.is_set() or error:
-                finish("Pairing cancelled." if cancelled.is_set() else error)
+        def discovered(peers, error):
+            if error or not peers:
+                finish(error or "No other Windows PCs found on your Tailscale account.")
                 return
-            local, peers = result
             selected = self.choose_pair_target(peers)
             if not selected:
                 finish()
                 return
-            name = selected.rsplit("  ·  ", 1)[0]
+            self.pair_status.set(f"Pairing with {selected}…")
+            self.background(lambda _: self.pairing.pair(peers[selected], self.device_id),
+                            lambda _, error: finish(error or f"Paired with {selected}."))
 
-            def permit(local_ip, peer_ip, port):
-                if windows_setup.elevated_script("PairSync.ps1", [local_ip, peer_ip, port, os.getpid()]):
-                    raise OSError("Windows could not allow pairing on the Tailscale connection.")
-
-            def exchange(report):
-                sync_pairing.pair(
-                    local, peers[selected], self.device_id,
-                    lambda device_id: self.engine.pair(device_id, name, exist_ok=True),
-                    permit, cancelled, report,
-                )
-
-            self.background(exchange, lambda _, error: finish(error or f"Paired with {name}."),
-                            self.pair_status)
-
-        self.background(lambda _: sync_pairing.choices(), discovered)
+        self.background(lambda _: self.pairing.discover(self.device_id), discovered)
 
     def choose_pair_target(self, peers):
         dialog = tk.Toplevel(self.window)
         dialog.title("Pair a computer")
         dialog.transient(self.window)
         dialog.grab_set()
-        ttk.Label(dialog, text="Select the other PC on Tailscale.", padding=(16, 12, 16, 6)).pack(anchor="w")
+        ttk.Label(dialog, text="Select a PC on your Tailscale account.", padding=(16, 12, 16, 6)).pack(anchor="w")
         choice = tk.StringVar(value=next(iter(peers)) if len(peers) == 1 else "")
         menu = ttk.Combobox(dialog, textvariable=choice, values=list(peers), state="readonly", width=48)
         menu.pack(fill="x", padx=16)
-        ttk.Label(dialog, wraplength=380, justify="left", padding=16, text=(
-            "On the other PC, open Pair a computer and select this PC too. "
-            "Approve the Windows prompt when it appears on either PC."
-        )).pack(anchor="w")
         target = None
 
         def confirm():
@@ -876,36 +916,73 @@ class Vian:
         device_id = self.selected(self.peer_table)
         if device_id and messagebox.askyesno("Remove computer", "Revoke future sync access for this computer?",
                                              parent=self.window):
-            self.run(lambda: self.engine.call(f"config/devices/{device_id}", "DELETE"))
+            def forget():
+                with self.receive_lock:
+                    self.pairing.forget(device_id)
 
-    def choose_peers(self, copy=False):
+            self.run(forget)
+
+    def choose_peers(self, choices, copy=False):
         dialog = tk.Toplevel(self.window)
         dialog.title("Copy to computers" if copy else "Sync to computers")
         dialog.transient(self.window)
         dialog.grab_set()
-        options = {peer: tk.BooleanVar(value=len(self.peers) == 1) for peer in self.peers}
-        for peer, selected in options.items():
-            ttk.Checkbutton(dialog, text=self.peers[peer]["name"] or peer, variable=selected).pack(
-                anchor="w", padx=16, pady=5)
-        selected_ids = []
+        options = {label: tk.BooleanVar(value=len(choices) == 1) for label in choices}
+        for label, selected in options.items():
+            ttk.Checkbutton(dialog, text=label, variable=selected).pack(anchor="w", padx=16, pady=5)
+        selected_peers = []
+
         def confirm():
-            selected_ids.extend(peer for peer, value in options.items() if value.get())
-            dialog.destroy()
-        ttk.Button(dialog, text="Send invitation", command=confirm).pack(padx=16, pady=12)
+            selected_peers.extend(choices[label] for label, value in options.items() if value.get())
+            if selected_peers:
+                dialog.destroy()
+
+        buttons = ttk.Frame(dialog, padding=(16, 10))
+        buttons.pack(anchor="w")
+        ttk.Button(buttons, text="Start copy" if copy else "Start sync", command=confirm).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="left", padx=6)
+        dialog.bind("<Escape>", lambda _: dialog.destroy())
         self.window.wait_window(dialog)
-        return selected_ids
+        return selected_peers
 
     def offer_selection(self, *, copy=False):
         path = self.paths.get(self.selected(self.browser))
-        if path is None or not self.peers:
-            messagebox.showinfo("Send files", "Select a local file or folder and pair a destination PC first.",
+        if path is None or not self.device_id:
+            messagebox.showinfo("Send files", "Select a local file or folder after the sync engine has started.",
                                 parent=self.window)
             return
-        peers = self.choose_peers(copy)
-        if peers:
-            self.run_file_action("Preparing copy…" if copy else "Preparing sync…",
-                                 lambda: self.register_selection(path, peers, copy=copy),
-                                 "Invitation sent")
+        if self.pair_busy or self.file_operation:
+            return
+        self.pair_busy = True
+        self.status.set("Finding computers on your Tailscale account…")
+
+        def discovered(targets, error):
+            choices = targets.copy() if targets else {}
+            listed = {target[2] for target in choices.values()}
+            for device_id, peer in self.peers.items():
+                if device_id not in listed:
+                    name = peer["name"] or device_id
+                    choices[f"{name}  ·  {device_id[:7]} (paired)"] = device_id
+            if not choices:
+                self.pair_busy = False
+                messagebox.showinfo("Send files", error or "No other PCs found on your Tailscale account.",
+                                    parent=self.window)
+                return
+            try:
+                selected = self.choose_peers(choices, copy)
+            finally:
+                self.pair_busy = False
+            if selected:
+                def send():
+                    automatic = all(isinstance(target, tuple) for target in selected)
+                    peers = [target if isinstance(target, str) else self.pairing.pair(target, self.device_id)
+                             for target in selected]
+                    self.register_selection(path, list(dict.fromkeys(peers)), copy=copy, automatic=automatic)
+
+                self.run_file_action("Preparing copy…" if copy else "Preparing sync…", send,
+                                     "Copy started" if copy else "Sync started")
+
+        self.background(lambda _: self.pairing.discover(self.device_id), discovered)
 
     def run_file_action(self, pending, action, success):
         if self.file_operation:
@@ -923,7 +1000,7 @@ class Vian:
 
         self.background(lambda _: action(), finish)
 
-    def register_selection(self, path, peers, *, copy=False):
+    def register_selection(self, path, peers, *, copy=False, automatic=False):
         absolute = Path(os.path.abspath(path))
         if absolute.resolve() != absolute or ctypes.windll.kernel32.GetDriveTypeW(absolute.anchor) not in (2, 3):
             raise ValueError("Choose a regular file or folder on a local hard drive or USB drive.")
@@ -932,7 +1009,8 @@ class Vian:
         if not absolute.exists():
             raise ValueError("That file or folder is no longer available.")
         single = absolute.is_file()
-        label = encode_label(socket.gethostname(), volume_name(absolute), absolute.parts[1:], single, copy=copy)
+        label = encode_label(self.pairing.name, volume_name(absolute), absolute.parts[1:], single,
+                             copy=copy, automatic=automatic)
         share_id = "fixboi-" + uuid.uuid4().hex[:24]
         if copy:
             stage = USER_ROOT / "one-time-copies" / share_id
@@ -978,7 +1056,7 @@ class Vian:
             self.run(lambda: os.startfile(self.shares[key]["path"]))
 
     def accept(self, share_id, peer, label, parts, single):
-        copy = label.startswith("VIAN Copy ")
+        copy = copy_label(label)
         default = mirror_path(self.library, parts, single, copy=copy)
         if copy:
             default = next_copy_path(default, single)
@@ -1001,17 +1079,68 @@ class Vian:
             raise ValueError(f"The destination already exists. Choose another parent folder:\n{default}")
         self.run_file_action(
             "Accepting invitation…",
-            lambda: self.engine.share(share_id, label, default, [peer], parts[-1] if single else None,
-                                      mode="receiveonly" if copy else "sendreceive"),
+            lambda: self.receive_transfer(share_id, peer, label, parts, single, destination=default),
             "Invitation accepted",
         )
+
+    def receive_transfer(self, share_id, peer, label, parts, single, *, destination=None, automatic=False):
+        with self.receive_lock:
+            if share_id in self.pairing.stopped_transfers():
+                return
+            if automatic and peer not in self.pairing.known_devices():
+                return
+            if not any(device["deviceID"] == peer for device in self.engine.call("config/devices")):
+                return
+            if any(folder["id"] == share_id for folder in self.engine.call("config/folders")):
+                return
+            copy = copy_label(label)
+            if destination is None:
+                base = mirror_path(self.library, parts, single, copy=copy)
+                destination = next_copy_path(base, single, suffix=" - copy" if copy else " - sync")
+            self.engine.share(share_id, label, destination, [peer], parts[-1] if single else None,
+                              mode="receiveonly" if copy else "sendreceive", create_new=True)
+
+    def receive_same_account(self, known):
+        if self.receiving or self.file_operation:
+            return
+        offers = {key: offer for key, offer in self.offers.items()
+                  if offer[0] in known and automatic_label(offer[1])}
+        if not offers:
+            self.receive_errors = {}
+            return
+        self.receiving = True
+
+        def receive(_):
+            errors = {}
+            try:
+                trusted = self.pairing.authorized_devices(windows_setup.read_tailnet())
+            except (OSError, ValueError, subprocess.SubprocessError):
+                return {key: "Waiting for Tailscale to verify the sending PC" for key in offers}
+            for key, offer in offers.items():
+                if self.stopping.is_set():
+                    break
+                if offer[0] not in trusted:
+                    errors[key] = "Waiting for Tailscale to verify the sending PC"
+                    continue
+                try:
+                    self.receive_transfer(key, *offer, automatic=True)
+                except (OSError, ValueError, KeyError) as error:
+                    errors[key] = f"Couldn’t receive in sync library · {error}"
+            return errors
+
+        def finished(errors, error):
+            self.receiving = False
+            if not error:
+                self.receive_errors = errors
+
+        self.background(receive, finished)
 
     def stop_transfer(self):
         key = self.selected(self.sync_table)
         folder = self.shares.get(key)
         if not folder:
             return
-        copy = folder["label"].startswith("VIAN Copy ")
+        copy = copy_label(folder["label"])
         complete = self.copy_state.get(key)
         if copy and not complete and folder["type"] == "receiveonly":
             self.run(lambda: self.check_copy_finished(key))
@@ -1027,8 +1156,8 @@ class Vian:
             return
 
         def stop():
-            with self.mirror_lock:
-                self.engine.call(f"config/folders/{key}", "DELETE")
+            with self.receive_lock, self.mirror_lock:
+                self.pairing.stop_transfer(key)
                 (self.job_root / (key + ".json")).unlink(missing_ok=True)
             stage = USER_ROOT / "one-time-copies" / key
             if copy and SHARE_ID.fullmatch(key) and Path(folder["path"]) == stage:
@@ -1195,14 +1324,12 @@ class Vian:
                                    "Open the sync folder to review them.", parent=self.window)
 
     def exit(self):
-        if self.file_operation or self.recovery_pane.busy:
+        if self.file_operation or self.recovery_pane.busy or self.receiving:
             self.show_window()
             messagebox.showinfo("Desk to Desk", "Wait for the current file or recovery operation to finish before exiting.",
                                 parent=self.window)
             return
         self.stopping.set()
-        if self.pair_cancel is not None:
-            self.pair_cancel.set()
         if self.tray:
             self.tray.close()
         self.window.destroy()

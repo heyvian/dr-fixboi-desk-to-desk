@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.7/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.7/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.7)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.8/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.8/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.8)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -39,12 +39,16 @@ Use **Recovery** to start Tailscale and RustDesk remotely while the home PC is o
 
 ## Copy or sync project files
 
-On both PCs, open **Computers & sync → Pair a computer…**, choose the other PC on Tailscale, and select **Pair**. Approve the Windows prompt on the PC that receives the connection. Desk to Desk temporarily allows TCP 22278 from the selected Tailscale IP and exchanges sync Device IDs automatically. If you use an older Desk to Desk or pair without Tailscale, **Copy my device ID** and **Pair with ID…** are available. Each recipient still has to accept a file or folder invitation.
+Install v0.3.8 or later on both PCs, connect them to your Tailscale account, and leave Desk to Desk running. Windows Setup enables a firewall rule for TCP 22279 on the Tailscale interface and may ask for Windows administrator permission once. If you use the ZIP or connect Tailscale later, use **Setup → Enable Tailscale sync** on the PC that will receive connections. The rule uses Tailscale IPv4 addresses and the app verifies that the other device belongs to the same Tailscale user. Tagged and shared devices remain eligible for manual pairing.
 
-- **Sync selected file or folder** keeps both copies current. Pick the item in **Browse drives**, choose the PCs, and accept the invitation on each destination. The suggested destination preserves the source PC name, drive label, and folder hierarchy. Choose your own parent folder when accepting if you prefer to store it on another local or portable drive.
+Choose a file or folder in **Browse drives** and select the destination PC. Desk to Desk pairs it automatically and starts the transfer in its sync library. You can also use **Computers & sync → Pair a computer…** to pair separately. Use **Setup → Display name…** to give your PC a name other Desk to Desk devices will see. The default is the Windows computer name. The picker includes each device’s Tailscale IP to distinguish identical names.
+
+- **Sync selected file or folder** keeps both copies current. Automatic sync preserves the source PC display name, drive label, and folder hierarchy. If that destination is already in use, Desk to Desk chooses a new folder.
 - **Copy once to PC** sends a snapshot of the selection. You can work from the copy as soon as the destination has it. Subsequent edits on either PC stay with that copy. Use **Stop sync / Finish copy…** to remove the completed transfer from Desk to Desk. Finishing on the sending PC removes its temporary snapshot while keeping the source file and the copies already received.
 - **Copy to this PC** copies the selection to a folder you choose. This works with local files and files you are browsing through a live share. Desk to Desk leaves existing destination files in place.
 - **Stop sync / Finish copy…** also stops an ongoing sync job and keeps existing files on both PCs.
+
+For older versions and manually paired PCs, use **Copy my device ID** and **Pair with ID…**. Manual invitations and earlier invitations can be accepted from **Computers & sync** with a destination folder of your choice.
 
 On a fresh install, the default transfer library is the **Desk to Desk** folder in your Windows user folder. Existing Drive Link or VIAN libraries and sync settings carry over. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
 

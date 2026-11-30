@@ -1,45 +1,34 @@
-param(
-    [Parameter(Mandatory)][string]$LocalIP,
-    [Parameter(Mandatory)][string]$PeerIP,
-    [Parameter(Mandatory)][int]$Port,
-    [Parameter(Mandatory)][int]$AppPid
-)
+param([Parameter(Mandatory)][ValidateSet('allow', 'remove')][string]$Action)
 
 $ErrorActionPreference = 'Stop'
-$rule = 'DeskToDesk-SyncPairing-' + [guid]::NewGuid().ToString('N')
-$added = $false
+$rule = 'DeskToDesk-SameAccountSync'
+$settings = 'HKLM:\SOFTWARE\DrFixBoi\DeskToDesk'
 try {
-    foreach ($text in @($LocalIP, $PeerIP)) {
-        $ip = [Net.IPAddress]::Parse($text)
-        $bytes = $ip.GetAddressBytes()
-        if ($bytes.Length -ne 4 -or $bytes[0] -ne 100 -or $bytes[1] -lt 64 -or $bytes[1] -gt 127) {
-            throw 'Pairing requires Tailscale IPv4 addresses.'
+    if ($Action -eq 'remove') {
+        if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) {
+            Remove-NetFirewallRule -Name $rule
         }
-    }
-    if ($Port -ne 22278 -or $LocalIP -eq $PeerIP) { throw 'Invalid pairing endpoint.' }
-    $adapter = Get-NetIPAddress -AddressFamily IPv4 -IPAddress $LocalIP | Select-Object -First 1
-    if ($adapter.InterfaceAlias -notlike 'Tailscale*') { throw 'Choose a Tailscale interface.' }
-    $process = Get-Process -Id $AppPid
-    if (-not $process.Path) { throw 'Desk to Desk is not running.' }
-
-    function Test-Listener {
-        $null -ne (Get-NetTCPConnection -OwningProcess $AppPid -LocalAddress $LocalIP -LocalPort $Port `
-            -State Listen -ErrorAction SilentlyContinue)
+        if (Test-Path -LiteralPath $settings) {
+            Remove-ItemProperty -LiteralPath $settings -Name TailscaleSync -ErrorAction SilentlyContinue
+        }
+        exit 0
     }
 
-    if (-not (Test-Listener)) { exit 1 }
-    New-NetFirewallRule -Name $rule -DisplayName 'Desk to Desk temporary sync pairing' `
-        -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port `
-        -LocalAddress $LocalIP -RemoteAddress $PeerIP -InterfaceAlias $adapter.InterfaceAlias `
-        -Program $process.Path -EdgeTraversalPolicy Block | Out-Null
-    $added = $true
-    $limit = [Diagnostics.Stopwatch]::StartNew()
-    while ($limit.Elapsed.TotalSeconds -lt 125 -and (Test-Listener)) {
-        Start-Sleep -Milliseconds 500
+    $adapters = @(Get-NetAdapter -IncludeHidden | Where-Object {
+        $_.InterfaceDescription -eq 'Tailscale Tunnel' -or $_.Name -eq 'Tailscale'
+    } | Select-Object -ExpandProperty Name)
+    if (-not $adapters) { throw 'Tailscale is not ready.' }
+
+    if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) {
+        Remove-NetFirewallRule -Name $rule
     }
+    New-NetFirewallRule -Name $rule -DisplayName 'Desk to Desk sync over Tailscale' `
+        -Direction Inbound -Action Allow -Protocol TCP -LocalPort 22279 -Profile Any `
+        -LocalAddress '100.64.0.0/10' -RemoteAddress '100.64.0.0/10' `
+        -InterfaceAlias $adapters -EdgeTraversalPolicy Block | Out-Null
+    if (-not (Test-Path -LiteralPath $settings)) { New-Item -Path $settings -Force | Out-Null }
+    New-ItemProperty -LiteralPath $settings -Name TailscaleSync -PropertyType DWord -Value 1 -Force | Out-Null
     exit 0
 } catch {
     exit 1
-} finally {
-    if ($added) { Remove-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue }
 }

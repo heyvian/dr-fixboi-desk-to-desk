@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from queue import SimpleQueue
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -284,3 +285,31 @@ def elevated_script(name, values):
     script = Path(__file__).with_name(name).read_text(encoding="utf-8")
     return run_elevated(system_binary("WindowsPowerShell", "v1.0", "powershell.exe"),
                         powershell_arguments(script, values))
+
+
+def sync_firewall_enabled():
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\DrFixBoi\DeskToDesk") as key:
+            return winreg.QueryValueEx(key, "TailscaleSync")[0] == 1
+    except OSError:
+        return False
+
+
+def enable_sync_firewall(*, force=False):
+    if not force and sync_firewall_enabled():
+        return
+    if elevated_script("PairSync.ps1", ["allow"]):
+        raise OSError("Windows could not allow Desk to Desk on the Tailscale interface. Connect Tailscale, then retry.")
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["--enable-sync"]:
+            if installed_executable("Tailscale", "tailscale.exe") and read_tailnet()["BackendState"] == "Running":
+                enable_sync_firewall()
+        elif sys.argv[1:] == ["--disable-sync"] and sync_firewall_enabled():
+            sys.exit(elevated_script("PairSync.ps1", ["remove"]))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        sys.exit(1)

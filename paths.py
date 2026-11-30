@@ -7,6 +7,9 @@ from pathlib import Path
 import re
 
 PREFIX = "Drive Link "
+COPY_PREFIX = "VIAN Copy "
+AUTO_PREFIX = "Desk to Desk Sync "
+AUTO_COPY_PREFIX = "Desk to Desk Copy "
 FORBIDDEN = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 RESERVED = re.compile(r"(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?$", re.I)
 
@@ -30,16 +33,27 @@ def volume_name(path):
     return f"{name or 'Drive'} ({drive.anchor[0]})"
 
 
-def encode_label(computer, volume, components, single, *, copy=False):
+def encode_label(computer, volume, components, single, *, copy=False, automatic=False):
     parts = (computer, volume, *components)
     if len(parts) < 3 or not all(map(safe_component, parts)):
         raise ValueError("Choose a file or folder with a Windows-compatible name below the drive root.")
-    prefix = "VIAN Copy " if copy else PREFIX
+    if automatic:
+        prefix = AUTO_COPY_PREFIX if copy else AUTO_PREFIX
+    else:
+        prefix = COPY_PREFIX if copy else PREFIX
     return prefix + json.dumps([*parts, single], ensure_ascii=False, separators=(",", ":"))
 
 
+def copy_label(label):
+    return label.startswith((COPY_PREFIX, AUTO_COPY_PREFIX))
+
+
+def automatic_label(label):
+    return label.startswith((AUTO_PREFIX, AUTO_COPY_PREFIX))
+
+
 def decode_label(label):
-    prefixes = ("VIAN Copy ", PREFIX)
+    prefixes = (COPY_PREFIX, PREFIX, AUTO_PREFIX, AUTO_COPY_PREFIX)
     prefix = next((item for item in prefixes if isinstance(label, str) and label.startswith(item)), None)
     if prefix is None:
         raise ValueError("Only folders offered by Desk to Desk are supported.")

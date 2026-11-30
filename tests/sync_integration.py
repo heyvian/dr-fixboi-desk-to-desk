@@ -7,10 +7,13 @@ import sys
 import tempfile
 import threading
 import time
+from functools import partial
+from types import SimpleNamespace
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from drive_link import Vian
 from engine import Engine
 from file_copy import copy_into, snapshot
 from mirror import Mirror, drive_identity, save_job, seed
@@ -38,37 +41,51 @@ with tempfile.TemporaryDirectory() as directory:
         right_id = right.start(isolated=True)
         def address(engine):
             return ET.parse(engine.home / "config.xml").findtext("options/listenAddress")
-        with socket.socket() as reserved:
-            reserved.bind(("127.0.0.1", 0))
-            port = reserved.getsockname()[1]
-        ready = threading.Event()
-        done = threading.Event()
-        deadline = time.monotonic() + 12
+        left.pair = partial(left.pair, addresses=[address(right)])
+        right.pair = partial(right.pair, addresses=[address(left)])
+        left_pair = sync_pairing.Pairing(left, root / "left-pair.json", "SameName")
+        right_pair = sync_pairing.Pairing(right, root / "right-pair.json", "SameName")
+        right_pair.rename("Home desktop")
+        left_node = {"ID": "node-left", "UserID": 51, "TailscaleIPs": ["100.64.0.1"]}
+        right_node = {"ID": "node-right", "UserID": 51, "TailscaleIPs": ["100.64.0.2"]}
 
-        def permit(*_):
-            ready.set()
-            done.wait(12)
+        def tailnet(own, peer):
+            return {"BackendState": "Running", "Self": own, "TailscaleIPs": own["TailscaleIPs"],
+                    "Peer": {peer["ID"]: peer}}
 
-        with patch.object(sync_pairing, "PAIR_PORT", port), ThreadPoolExecutor(max_workers=1) as pool:
-            listener = pool.submit(
-                sync_pairing.wait_for_peer, "127.0.0.1", "127.0.0.1", right_id,
-                lambda device_id: right.pair(device_id, "Laptop", [address(left)]), permit, done, deadline,
-            )
-            try:
-                assert ready.wait(5)
-                assert sync_pairing.connect_to_peer(
-                    "127.0.0.1", "127.0.0.1", left_id,
-                    lambda device_id: left.pair(device_id, "Home", [address(right)]), done, deadline,
-                )
-                assert listener.result(timeout=5)
-            finally:
-                done.set()
+        connect = socket.create_connection
+        with socket.socket() as listener, ThreadPoolExecutor(max_workers=1) as pool:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(5)
+            loopback = listener.getsockname()
+
+            def receive_pair():
+                connection, _ = listener.accept()
+                with connection:
+                    right_pair.receive(connection, "100.64.0.1", right_id, "100.64.0.2")
+
+            thread_id = threading.get_ident()
+            with (
+                patch.object(sync_pairing, "read_tailnet", side_effect=lambda: (
+                    tailnet(left_node, right_node) if threading.get_ident() == thread_id
+                    else tailnet(right_node, left_node)
+                )),
+                patch.object(socket, "create_connection", side_effect=lambda addr, *args, **kwargs: (
+                    connect(loopback, 4) if addr[1] == sync_pairing.PAIR_PORT else connect(addr, *args, **kwargs)
+                )),
+            ):
+                result = pool.submit(receive_pair)
+                assert left_pair.pair(("100.64.0.2", "node-right", None), left_id) == right_id
+                result.result(timeout=5)
+        assert left_pair.authorized_devices(tailnet(left_node, right_node)) == {right_id}
+        assert right_pair.authorized_devices(tailnet(right_node, left_node)) == {left_id}
         left.pair(right_id, "Ignore this new name", exist_ok=True)
-        assert left.call(f"config/devices/{right_id}")["name"] == "Home"
+        assert left.call(f"config/devices/{right_id}")["name"] == "Home desktop"
         until(lambda: left.call("system/connections")["connections"].get(right_id, {}).get("connected"))
-        print("paired by exchanging IDs over TCP and kept existing peer settings", flush=True)
+        print("paired from the sending PC and kept existing peer settings", flush=True)
         file_name = "Model [new].3dm"
-        label = encode_label("Laptop", "Projects (E)", ["Studio", file_name], True)
+        label = encode_label("Laptop", "Projects (E)", ["Studio", file_name], True, automatic=True)
         source = root / "source"
         source.mkdir()
         original = source / file_name
@@ -83,7 +100,20 @@ with tempfile.TemporaryDirectory() as directory:
         invitation = until(lambda: (right.call("cluster/pending/folders") or {}).get(share))
         parts, single = decode_label(invitation["offeredBy"][left_id]["label"])
         dest = mirror_path(root / "library", parts, single)
-        right.share(share, label, dest, [left_id], file_name)
+        dest.mkdir(parents=True)
+        (dest / "existing.txt").write_text("keep this file")
+        inbox = SimpleNamespace(
+            engine=right, library=root / "library", pairing=right_pair, stopping=threading.Event(),
+            receive_lock=threading.Lock(), receiving=False, file_operation=False, receive_errors={},
+            offers={share: (left_id, label, parts, single)},
+            background=lambda work, done: done(work(None), None),
+        )
+        inbox.receive_transfer = partial(Vian.receive_transfer, inbox)
+        with patch("drive_link.windows_setup.read_tailnet", return_value=tailnet(right_node, left_node)):
+            Vian.receive_same_account(inbox, right_pair.known_devices())
+        assert not inbox.receive_errors, inbox.receive_errors
+        assert (dest / "existing.txt").read_text() == "keep this file"
+        dest = dest.with_name(dest.name + " 2")
         incoming = dest / file_name
         until(lambda: incoming.exists() and incoming.read_text() == "initial")
         assert not (dest / "private.txt").exists()

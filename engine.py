@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
 PRODUCT = "Dr. FixBoi®’s Desk to Desk"
-VERSION = "0.3.7"
+VERSION = "0.3.8"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
 
@@ -139,12 +139,15 @@ class Engine:
             raise ValueError(f"Syncthing: {error.read(500).decode(errors='replace').strip()}") from error
         return json.loads(payload) if payload and payload.lstrip().startswith((b"{", b"[")) else None
 
-    def pair(self, device_id, name, addresses=None, *, exist_ok=False):
+    def pair(self, device_id, name, addresses=None, *, exist_ok=False, update_name=False):
         device_id = device_id.strip().upper()
         if not DEVICE_ID.fullmatch(device_id):
             raise ValueError("Copy the complete sync Device ID from Desk to Desk on the other PC.")
-        if any(device["deviceID"] == device_id for device in self.call("config/devices")):
+        existing = next((device for device in self.call("config/devices") if device["deviceID"] == device_id), None)
+        if existing is not None:
             if exist_ok:
+                if update_name and existing["name"] != name:
+                    self.call(f"config/devices/{device_id}", "PATCH", {"name": name})
                 return
             raise ValueError("This device ID is already in your list.")
         device = self.call("config/defaults/device")
@@ -152,7 +155,7 @@ class Engine:
                       introducer=False, addresses=addresses or ["dynamic"])
         self.call(f"config/devices/{device_id}", "PUT", device)
 
-    def share(self, share_id, label, root, peer_ids, file_name=None, *, mode="sendreceive"):
+    def share(self, share_id, label, root, peer_ids, file_name=None, *, mode="sendreceive", create_new=False):
         if not SHARE_ID.fullmatch(share_id) or not peer_ids or any(
                 not DEVICE_ID.fullmatch(peer) for peer in peer_ids):
             raise ValueError("Select at least one paired PC.")
@@ -164,13 +167,6 @@ class Engine:
             other = Path(folder["path"]).resolve()
             if root == other or root in other.parents or other in root.parents:
                 raise ValueError("This location overlaps a folder already registered for sync.")
-        root.mkdir(parents=True, exist_ok=True)
-        if file_name:
-            # Single files get isolated roots. Keep files added to these roots out of the share.
-            escaped = re.sub(r"([~*?\[\]{}])", r"~\1", file_name)
-            rules = f"#escape=~\n!/{escaped}\n*\n"
-            with (root / ".stignore").open("x", encoding="utf-8", newline="\n") as ignore:
-                ignore.write(rules)
         folder = self.call("config/defaults/folder")
         folder.update(
             id=share_id, label=label, path=str(root), type=mode,
@@ -179,7 +175,27 @@ class Engine:
             ignorePerms=True, maxConflicts=-1,
             versioning={"type": "simple", "params": {"keep": "5"}},
         )
-        self.call(f"config/folders/{share_id}", "PUT", folder)
+        root.mkdir(parents=True, exist_ok=not create_new)
+        rules_written = False
+        try:
+            if file_name:
+                # Single files get isolated roots. Keep additions to these roots out of the share.
+                escaped = re.sub(r"([~*?\[\]{}])", r"~\1", file_name)
+                rules = f"#escape=~\n!/{escaped}\n*\n"
+                with (root / ".stignore").open("x", encoding="utf-8", newline="\n") as ignore:
+                    rules_written = True
+                    ignore.write(rules)
+            self.call(f"config/folders/{share_id}", "PUT", folder)
+        except (OSError, ValueError):
+            if create_new:
+                try:
+                    if all(item["id"] != share_id for item in self.call("config/folders")):
+                        if rules_written:
+                            (root / ".stignore").unlink(missing_ok=True)
+                        root.rmdir()
+                except (OSError, ValueError):
+                    pass
+            raise
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--stop"]:

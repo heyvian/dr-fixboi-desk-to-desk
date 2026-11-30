@@ -47,16 +47,15 @@ def _walk_error(error):
     raise error
 
 
-def next_copy_path(path, single):
+def next_copy_path(path, single, *, suffix=" - copy"):
     if not path.exists():
         return path
-    suffix = " - copy"
     base = path.name.removesuffix(suffix) if single else path.name
     for number in range(2, 1000):
         candidate = path.with_name(f"{base}{suffix} {number}")
         if not candidate.exists():
             return candidate
-    raise ValueError("There are too many copies at this location. Choose another destination.")
+    raise ValueError("There are too many transfers at this location. Choose another destination.")
 
 
 def copy_into(source, parent):

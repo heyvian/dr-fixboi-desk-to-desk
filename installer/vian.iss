@@ -41,9 +41,11 @@ Source: "{#VianPayload}\*"; DestDir: "{#PayloadDir}"; Excludes: "Install Desk to
 Name: "{userprograms}\Desk to Desk"; Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"; IconFilename: "{#PayloadDir}\desk-to-desk.ico"; AppUserModelID: "DrFixBoi.DeskToDesk"
 
 [Run]
+Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\windows_setup.py"" --enable-sync"; WorkingDir: "{#PayloadDir}"; Flags: runhidden waituntilterminated skipifsilent
 Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\drive_link.py"""; WorkingDir: "{#PayloadDir}"; Description: "Launch Desk to Desk"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
+Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\windows_setup.py"" --disable-sync"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveDeskSyncFirewall"
 Filename: "{#PayloadDir}\python\pythonw.exe"; Parameters: "-B ""{#PayloadDir}\engine.py"" --stop"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "StopVianSync"
 
 [Code]

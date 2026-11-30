@@ -1,131 +1,246 @@
-"""Exchange sync identities after both users select each other on Tailscale."""
+"""Pair sync engines using the current Tailscale account and device identities."""
 
-from ipaddress import IPv4Address
+from concurrent.futures import ThreadPoolExecutor
+import json
 import os
-from queue import SimpleQueue
+from pathlib import Path
 import socket
+import subprocess
 import threading
 import time
 
 from engine import DEVICE_ID
-from remote_desktop import check_peer, tailnet_addresses, tailnet_peers
+from paths import safe_component
+from remote_desktop import tailnet_addresses
 from windows_setup import read_tailnet
 
 
-PAIR_PORT = 22278
-PAIR_SECONDS = 120
-HEADER = b"Desk to Desk pairing 1\n"
-FRAME_SIZE = len(HEADER) + 64
+PAIR_PORT = 22279
+PROTOCOL = "Desk to Desk sync 2"
+MAX_MESSAGE = 4096
 
 
-def choices():
-    status = read_tailnet()
-    listed = {key: device for key, device in (status.get("Peer") or {}).items()
-              if (device.get("OS") or "windows").lower() == "windows"}
-    peers = tailnet_peers({**status, "Peer": listed})
-    own = next(tailnet_addresses(status.get("TailscaleIPs")), None)
-    if not own:
+def personal_node(device):
+    return (isinstance(device, dict) and isinstance(device.get("ID"), str) and bool(device["ID"])
+            and type(device.get("UserID")) is int and device["UserID"] > 0
+            and not any(device.get(field) for field in ("Tags", "AltSharerUserID", "ShareeNode")))
+
+
+def account_devices(status):
+    own = status.get("Self")
+    if status.get("BackendState") != "Running" or not personal_node(own):
+        raise ValueError("Sign in to Tailscale with a personal device to use same-account sync.")
+    local = next(tailnet_addresses(status.get("TailscaleIPs")), None)
+    if not local or local not in tailnet_addresses(own.get("TailscaleIPs")):
         raise ValueError("This PC does not have a Tailscale IPv4 address yet.")
-    if not peers:
-        raise ValueError("No other Windows PCs found. Check that both are connected to the same Tailscale network.")
-    return own, peers
+    peers = {}
+    for device in (status.get("Peer") or {}).values():
+        if not personal_node(device) or device["UserID"] != own["UserID"] or device["ID"] == own["ID"]:
+            continue
+        if address := next(tailnet_addresses(device.get("TailscaleIPs")), None):
+            if address != local:
+                peers[address] = device
+    return local, own, peers
 
 
-def write_identity(connection, device_id):
-    if not DEVICE_ID.fullmatch(device_id):
-        raise ValueError("The local sync engine has not supplied a device ID.")
-    connection.sendall(HEADER + device_id.encode("ascii") + b"\n")
+def write_message(connection, data):
+    message = json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+    if len(message) >= MAX_MESSAGE:
+        raise ValueError("The pairing message is too large.")
+    connection.sendall(message + b"\n")
 
 
-def read_identity(connection, own_id):
+def read_message(connection):
     frame = bytearray()
-    deadline = time.monotonic() + 3
-    while len(frame) < FRAME_SIZE:
+    deadline = time.monotonic() + 4
+    while len(frame) < MAX_MESSAGE:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("The other PC did not finish the pairing exchange.")
         connection.settimeout(remaining)
-        data = connection.recv(FRAME_SIZE - len(frame))
-        if not data:
-            raise ConnectionError("The other PC closed the pairing connection.")
-        frame.extend(data)
-    if not frame.startswith(HEADER) or not frame.endswith(b"\n"):
-        raise ValueError("The selected PC did not respond with a Desk to Desk sync ID.")
-    device_id = frame[len(HEADER):-1].decode("ascii", errors="replace")
-    if device_id == own_id or not DEVICE_ID.fullmatch(device_id):
-        raise ValueError("The selected PC supplied an invalid or duplicate sync ID.")
-    return device_id
-
-
-def wait_for_peer(local, peer, device_id, save, permit, cancelled, deadline):
-    result = SimpleQueue()
-
-    def enable_firewall():
-        try:
-            permit(local, peer, PAIR_PORT)
-        except OSError as error:
-            result.put(str(error))
-        else:
-            result.put("Windows stopped allowing the pairing connection.")
-
-    with socket.socket() as listener:
-        if os.name == "nt":
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        listener.bind((local, PAIR_PORT))
-        listener.listen(4)
-        listener.settimeout(.4)
-        threading.Thread(target=enable_firewall, daemon=True).start()
-        while not cancelled.is_set() and time.monotonic() < deadline:
-            if not result.empty():
-                raise OSError(result.get_nowait())
+        block = connection.recv(MAX_MESSAGE - len(frame))
+        if not block:
+            break
+        frame.extend(block)
+        if b"\n" in block:
+            body, _, remainder = frame.partition(b"\n")
+            if remainder:
+                break
             try:
-                connection, source = listener.accept()
-            except TimeoutError:
-                continue
-            with connection:
-                if source[0] != peer:
-                    continue
-                try:
-                    peer_id = read_identity(connection, device_id)
-                except (OSError, ValueError):
-                    continue
-                if cancelled.is_set():
-                    break
-                save(peer_id)
-                write_identity(connection, device_id)
-                return True
+                data = json.loads(body)
+            except (ValueError, RecursionError):
+                break
+            if isinstance(data, dict):
+                return data
+            break
+    raise ValueError("The other PC did not send a valid Desk to Desk pairing message.")
 
 
-def connect_to_peer(local, peer, device_id, save, cancelled, deadline):
-    while not cancelled.is_set() and time.monotonic() < deadline:
+def identity(data, own_id):
+    if not isinstance(data, dict) or data.get("protocol") != PROTOCOL:
+        raise ValueError("The other PC needs the current version of Desk to Desk.")
+    peer_id = data.get("device")
+    name = data.get("name")
+    if not isinstance(peer_id, str) or not DEVICE_ID.fullmatch(peer_id) or peer_id == own_id:
+        raise ValueError("The other PC supplied an invalid or duplicate sync identity.")
+    if not safe_component(name) or len(name) > 64:
+        raise ValueError("The other PC supplied an invalid display name.")
+    return peer_id, name
+
+
+def exchange(local, address, request, own_id, *, timeout=4):
+    try:
+        with socket.create_connection((address, PAIR_PORT), timeout=timeout, source_address=(local, 0)) as connection:
+            write_message(connection, request)
+            return identity(read_message(connection), own_id)
+    except (OSError, ValueError) as error:
+        raise OSError("The other PC did not respond. Check that the current Desk to Desk is running there "
+                      "and that Tailscale sync is enabled in Setup.") from error
+
+
+class Pairing:
+    def __init__(self, engine, settings, hostname):
+        self.engine = engine
+        self.settings = Path(settings)
+        self.hostname = hostname
+        self.lock = threading.Lock()
         try:
-            with socket.create_connection((peer, PAIR_PORT), timeout=1.5, source_address=(local, 0)) as connection:
-                write_identity(connection, device_id)
-                peer_id = read_identity(connection, device_id)
-        except OSError:
-            cancelled.wait(.8)
-            continue
-        if not cancelled.is_set():
-            save(peer_id)
-            return True
-        break
+            data = json.loads(self.settings.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        self.settings_data = data if isinstance(data, dict) else {}
+        if not isinstance(self.settings_data.get("peers"), dict):
+            self.settings_data["peers"] = {}
 
+    @property
+    def name(self):
+        name = self.settings_data.get("name")
+        return name if safe_component(name) and len(name) <= 64 else self.hostname
 
-def pair(local, peer, device_id, save, permit, cancelled, report):
-    # Refresh before opening a socket, so a stale or changed tailnet selection cannot receive an identity.
-    status = read_tailnet()
-    check_peer(status, peer)
-    if local not in tailnet_addresses(status.get("TailscaleIPs")) or peer == local:
-        raise ValueError("The Tailscale address changed. Select the other computer again.")
-    deadline = time.monotonic() + PAIR_SECONDS
-    if IPv4Address(local) < IPv4Address(peer):
-        report("Approve the Windows firewall prompt on this PC. Select this computer on the other PC too.")
-        outcome = wait_for_peer(local, peer, device_id, save, permit, cancelled, deadline)
-    else:
-        report("Waiting for the other PC. Open Pair a computer there and select this PC.")
-        outcome = connect_to_peer(local, peer, device_id, save, cancelled, deadline)
-    if outcome:
-        return
-    if cancelled.is_set():
-        raise ValueError("Pairing cancelled.")
-    raise ValueError("No pairing response. Check that both PCs selected each other and approved the Windows prompt.")
+    def save(self, data):
+        self.settings.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.settings.with_suffix(".new")
+        temporary.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(self.settings)
+        self.settings_data = data
+
+    def rename(self, name):
+        name = name.strip()
+        if name and (not safe_component(name) or len(name) > 64):
+            raise ValueError("Use up to 64 characters valid in a Windows folder name.")
+        with self.lock:
+            self.save({**self.settings_data, "name": name})
+
+    def trust(self, own, peer, device_id, name):
+        with self.lock:
+            known = self.settings_data["peers"]
+            binding = {"local": own["ID"], "user": own["UserID"], "device": device_id}
+            previous = known.get(peer["ID"])
+            self.engine.pair(device_id, name, exist_ok=True, update_name=binding == previous)
+            if binding != previous:
+                self.save({**self.settings_data, "peers": {**known, peer["ID"]: binding}})
+
+    def forget(self, device_id):
+        with self.lock:
+            self.engine.call(f"config/devices/{device_id}", "DELETE")
+            known = {node: binding for node, binding in self.settings_data["peers"].items()
+                     if isinstance(binding, dict) and binding.get("device") != device_id}
+            self.save({**self.settings_data, "peers": known})
+
+    def known_devices(self):
+        return {item.get("device") for item in self.settings_data["peers"].values() if isinstance(item, dict)}
+
+    def stopped_transfers(self):
+        stopped = self.settings_data.get("stopped", [])
+        return {item for item in stopped if isinstance(item, str)} if isinstance(stopped, list) else set()
+
+    def stop_transfer(self, share_id):
+        with self.lock:
+            stopped = self.stopped_transfers() | {share_id}
+            self.save({**self.settings_data, "stopped": sorted(stopped)})
+            self.engine.call(f"config/folders/{share_id}", "DELETE")
+
+    def authorized_devices(self, status):
+        _, own, peers = account_devices(status)
+        known = self.settings_data["peers"]
+        return {binding["device"] for peer in peers.values() if isinstance(binding := known.get(peer["ID"]), dict)
+                and binding.get("local") == own["ID"] and binding.get("user") == own["UserID"]
+                and isinstance(binding.get("device"), str)}
+
+    def discover(self, own_id, *, status=None):
+        local, _, peers = account_devices(read_tailnet() if status is None else status)
+
+        def probe(item):
+            address, peer = item
+            name = peer.get("HostName") or address
+            remembered = self.settings_data["peers"].get(peer["ID"])
+            peer_id = remembered.get("device") if isinstance(remembered, dict) else None
+            if peer.get("Online") is not False:
+                try:
+                    peer_id, name = exchange(local, address, {"protocol": PROTOCOL, "action": "identify"},
+                                             own_id, timeout=.6)
+                except OSError:
+                    pass
+            return f"{name}  ·  {address}", (address, peer["ID"], peer_id)
+
+        devices = [(address, peer) for address, peer in peers.items()
+                   if (peer.get("OS") or "windows").lower() == "windows"]
+        with ThreadPoolExecutor(max_workers=8) as workers:
+            result = list(workers.map(probe, devices))
+        return dict(sorted(result, key=lambda item: item[0].casefold()))
+
+    def pair(self, target, own_id):
+        address, node, _ = target
+        local, own, peers = account_devices(read_tailnet())
+        peer = peers.get(address)
+        if not peer or peer["ID"] != node:
+            raise ValueError("The selected PC’s Tailscale identity changed. Refresh the computer list.")
+        device_id, name = exchange(local, address, {
+            "protocol": PROTOCOL, "action": "pair", "device": own_id, "name": self.name,
+        }, own_id)
+        self.trust(own, peer, device_id, name)
+        return device_id
+
+    def receive(self, connection, source, own_id, local):
+        current, own, peers = account_devices(read_tailnet())
+        if current != local or source not in peers:
+            return
+        request = read_message(connection)
+        if request.get("protocol") != PROTOCOL:
+            return
+        action = request.get("action")
+        if action == "pair":
+            device_id, name = identity(request, own_id)
+            self.trust(own, peers[source], device_id, name)
+        elif action != "identify":
+            return
+        write_message(connection, {"protocol": PROTOCOL, "device": own_id, "name": self.name})
+
+    def serve(self, own_id, stopping):
+        while not stopping.is_set():
+            try:
+                local, _, _ = account_devices(read_tailnet())
+                with socket.socket() as listener:
+                    if os.name == "nt":
+                        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                    listener.bind((local, PAIR_PORT))
+                    listener.listen(8)
+                    listener.settimeout(.6)
+                    refresh = time.monotonic() + 15
+                    while not stopping.is_set():
+                        if time.monotonic() >= refresh:
+                            current, _, _ = account_devices(read_tailnet())
+                            if current != local:
+                                break
+                            refresh = time.monotonic() + 15
+                        try:
+                            connection, source = listener.accept()
+                        except TimeoutError:
+                            continue
+                        with connection:
+                            try:
+                                self.receive(connection, source[0], own_id, local)
+                            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                                pass
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+                stopping.wait(5)

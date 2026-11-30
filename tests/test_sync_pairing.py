@@ -1,7 +1,9 @@
-import threading
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from paths import automatic_label, copy_label, decode_label, encode_label
 import sync_pairing
 
 
@@ -9,38 +11,85 @@ def device_id(character):
     return "-".join([character * 7] * 8)
 
 
+def node(node_id, address, **extra):
+    return {"ID": node_id, "UserID": 12, "HostName": "SameName", "OS": "windows",
+            "TailscaleIPs": [address], **extra}
+
+
+def tailnet(own, *peers):
+    return {"BackendState": "Running", "Self": own, "TailscaleIPs": own["TailscaleIPs"],
+            "Peer": {peer["ID"]: peer for peer in peers}}
+
+
 class SyncPairingTests(unittest.TestCase):
-    def test_fixed_message_round_trip_and_self_id_rejection(self):
-        sending = Mock()
-        sync_pairing.write_identity(sending, device_id("A"))
-        frame, = sending.sendall.call_args.args
-        receiving = Mock()
-        receiving.recv.side_effect = [frame[:7], frame[7:], frame]
-        self.assertEqual(sync_pairing.read_identity(receiving, device_id("B")), device_id("A"))
-        with self.assertRaisesRegex(ValueError, "duplicate sync ID"):
-            sync_pairing.read_identity(receiving, device_id("A"))
+    def setUp(self):
+        self.own = node("local", "100.64.0.1")
+        self.peer = node("peer", "100.64.0.2")
 
-    def test_revalidates_selected_peer_before_opening_network(self):
-        status = {"BackendState": "Running", "TailscaleIPs": ["100.64.0.1"], "Peer": {}}
+    def test_only_personal_devices_owned_by_the_same_user(self):
+        foreign = node("foreign", "100.64.0.3", UserID=13)
+        shared = node("shared", "100.64.0.4", ShareeNode=True)
+        tagged = node("tagged", "100.64.0.5", Tags=["tag:server"])
+        self.assertEqual(sync_pairing.account_devices(tailnet(self.own, self.peer, foreign, shared, tagged))[2],
+                         {"100.64.0.2": self.peer})
+        with self.assertRaisesRegex(ValueError, "personal device"):
+            sync_pairing.account_devices(tailnet(tagged, self.peer))
+
+    def test_lookup_distinguishes_duplicate_hostnames_and_checks_selected_node(self):
+        other = node("other", "100.64.0.8")
         with (
-            patch.object(sync_pairing, "read_tailnet", return_value=status),
-            patch.object(sync_pairing, "wait_for_peer") as listen,
+            TemporaryDirectory() as directory,
+            patch.object(sync_pairing, "read_tailnet", return_value=tailnet(self.own, self.peer, other)),
+            patch.object(sync_pairing, "exchange", side_effect=OSError) as exchange,
         ):
-            with self.assertRaisesRegex(ValueError, "not listed as a peer"):
-                sync_pairing.pair("100.64.0.1", "100.64.0.2", device_id("A"),
-                                  Mock(), Mock(), threading.Event(), Mock())
-            listen.assert_not_called()
+            pairing = sync_pairing.Pairing(Mock(), Path(directory) / "sync.json", "My PC")
+            choices = pairing.discover(device_id("A"))
+            self.assertEqual({choice[:2] for choice in choices.values()},
+                             {("100.64.0.2", "peer"), ("100.64.0.8", "other")})
+            exchange.reset_mock()
+            with self.assertRaisesRegex(ValueError, "identity changed"):
+                pairing.pair(("100.64.0.2", "old-node", None), device_id("A"))
+            exchange.assert_not_called()
 
-    def test_both_directions_use_the_same_listener(self):
-        for local, peer, listens in (("100.64.0.8", "100.64.0.9", True), ("100.64.0.9", "100.64.0.8", False)):
+    def test_receiving_checks_source_before_reading_and_does_not_need_a_confirmation(self):
+        engine = Mock()
+        with TemporaryDirectory() as directory:
+            settings = Path(directory) / "sync.json"
+            pairing = sync_pairing.Pairing(engine, settings, "My PC")
+            pairing.rename("Studio desktop")
+            request = {"protocol": sync_pairing.PROTOCOL, "action": "pair", "device": device_id("B"), "name": "Laptop"}
+            status = tailnet(self.own, self.peer)
             with (
-                self.subTest(local=local),
-                patch.object(sync_pairing, "read_tailnet") as read,
-                patch.object(sync_pairing, "wait_for_peer", return_value=True) as listener,
-                patch.object(sync_pairing, "connect_to_peer", return_value=True) as connecting,
+                patch.object(sync_pairing, "read_tailnet", return_value=status),
+                patch.object(sync_pairing, "read_message", return_value=request) as read,
+                patch.object(sync_pairing, "write_message") as write,
             ):
-                read.return_value = {"BackendState": "Running", "TailscaleIPs": [local],
-                                     "Peer": {"selected": {"TailscaleIPs": [peer]}}}
-                sync_pairing.pair(local, peer, device_id("A"), Mock(), Mock(), threading.Event(), Mock())
-                self.assertEqual(listener.call_count, int(listens))
-                self.assertEqual(connecting.call_count, int(not listens))
+                ignored = Mock()
+                pairing.receive(ignored, "100.64.0.9", device_id("A"), "100.64.0.1")
+                read.assert_not_called()
+                engine.pair.assert_not_called()
+                connection = Mock()
+                pairing.receive(connection, "100.64.0.2", device_id("A"), "100.64.0.1")
+                engine.pair.assert_called_once_with(device_id("B"), "Laptop", exist_ok=True, update_name=False)
+                self.assertEqual(write.call_args.args[1]["name"], "Studio desktop")
+
+            reopened = sync_pairing.Pairing(engine, settings, "My PC")
+            self.assertEqual(reopened.name, "Studio desktop")
+            self.assertEqual(reopened.authorized_devices(status), {device_id("B")})
+            self.assertFalse(reopened.authorized_devices(tailnet(self.own, dict(self.peer, ID="new-node"))))
+            share = "fixboi-" + "a" * 24
+            reopened.stop_transfer(share)
+            self.assertIn(share, sync_pairing.Pairing(engine, settings, "My PC").stopped_transfers())
+
+    def test_new_auto_labels_keep_older_shares_readable(self):
+        for automatic in (False, True):
+            for copy in (False, True):
+                label = encode_label("Studio PC", "Projects (E)", ["Models"], False,
+                                     copy=copy, automatic=automatic)
+                self.assertEqual(copy_label(label), copy)
+                self.assertEqual(automatic_label(label), automatic)
+                self.assertEqual(decode_label(label), (["Studio PC", "Projects (E)", "Models"], False))
+
+
+if __name__ == "__main__":
+    unittest.main()
