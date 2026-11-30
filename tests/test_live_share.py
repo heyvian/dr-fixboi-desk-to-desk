@@ -35,7 +35,9 @@ function Get-NetIPAddress {
 function Get-SmbServerConfiguration { [pscustomobject]@{ RejectUnencryptedAccess = $true } }
 function Get-SmbShare {
     if ($Mode -ne 'new') {
-        [pscustomobject]@{ Name = $name; Path = $Folder; EncryptData = $true; CachingMode = 'None' }
+        [pscustomobject]@{
+            Name = $name; Path = (Get-Item -LiteralPath $Folder).FullName; EncryptData = $true; CachingMode = 'None'
+        }
     }
 }
 function Get-SmbShareAccess {
@@ -68,6 +70,7 @@ function New-SmbShare {
         throw 'Unexpected share change.'
     }
 }
+if ($Mode -eq 'matching') { Set-PSDebug -Trace 2 }
 & $Script $Folder $name $account '100.64.0.2' $Result
 exit $LASTEXITCODE
 """
@@ -79,7 +82,7 @@ class LiveShareTests(unittest.TestCase):
         script = Path(__file__).resolve().parents[1] / "LiveShare.ps1"
         powershell = windows_setup.system_binary("WindowsPowerShell", "v1.0", "powershell.exe")
         with TemporaryDirectory() as directory:
-            folder = Path(directory) / "Folder to share"
+            folder = Path(directory).resolve() / "Folder to share"
             folder.mkdir()
             result = Path(directory) / "result.txt"
             for mode in ("new", "matching", "different-peer"):
@@ -96,5 +99,6 @@ class LiveShareTests(unittest.TestCase):
                         self.assertEqual(process.returncode, 1, process.stderr)
                         self.assertIn("already exists with different settings", message)
                     else:
-                        self.assertEqual(process.returncode, 0, (process.stderr, message))
+                        self.assertEqual(process.returncode, 0, (process.stdout.decode("ascii", "replace"),
+                                                                 process.stderr, message))
                         self.assertEqual(message, r"\\100.64.0.1\Test-live-folder")
