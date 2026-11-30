@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs. Run apps remotely, send files from a USB drive, keep working copies in sync, or open a folder directly from the other PC.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.5.1)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.2/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.2/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.5.2)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 

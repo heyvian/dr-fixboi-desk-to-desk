@@ -1279,7 +1279,8 @@ class Vian:
             else:
                 stop_label = "Stop sync…"
         elif offer:
-            tip = f"{self.sync_table.set(key, 'Status')} · From {offer[3][0]}"
+            _, _, parts, _ = offer
+            tip = f"{self.sync_table.set(key, 'Status')} · From {parts[0]}"
         else:
             tip = ("Select a transfer to see where its files are. Start a copy or sync in Files."
                    if self.sync_table.get_children() else "No transfers yet. Start a copy or sync in Files, or send one from another PC.")

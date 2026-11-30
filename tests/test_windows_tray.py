@@ -69,6 +69,18 @@ class TrayTests(unittest.TestCase):
                 app.transfer_open.invoke()
                 start.assert_called_once_with(original.parent)
 
+            invitation = "fixboi-" + "b" * 24
+            offer = ("peer", "VIAN Copy ", ["Other PC", "Drive", "example.txt"], True)
+            app.offers[invitation] = offer
+            app.fill(app.sync_table, {invitation: ("example.txt", "Copy once", "Invitation to accept")})
+            app.sync_table.selection_set(invitation)
+            root.update()
+            self.assertIn("From Other PC", app.transfer_tip.get())
+            self.assertEqual(app.transfer_open.cget("text"), "Accept invitation…")
+            with patch.object(app, "accept") as accept:
+                app.transfer_open.invoke()
+                accept.assert_called_once_with(invitation, *offer)
+
             ancestor = ctypes.WinDLL("user32").GetAncestor
             ancestor.argtypes = [wintypes.HWND, wintypes.UINT]
             ancestor.restype = wintypes.HWND
