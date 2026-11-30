@@ -9,7 +9,7 @@ from unittest.mock import patch
 import updates
 
 
-def release(version, repo="dr-fixboir-desk-to-desk", **asset_overrides):
+def release(version, repo="dr-fixboi-desk-to-desk", **asset_overrides):
     payload = b"VIAN installer for the update test"
     asset = {
         "name": updates.SETUP_NAME,
