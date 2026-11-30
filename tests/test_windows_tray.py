@@ -1,3 +1,5 @@
+import ctypes
+from ctypes import wintypes
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +11,7 @@ from unittest.mock import patch
 @unittest.skipUnless(os.name == "nt", "Windows tray")
 class TrayTests(unittest.TestCase):
     def test_hidden_start_minimize_reopen_and_exit(self):
+        from desktop_ui import SHELL
         import drive_link
         import windows_tray as native
 
@@ -38,6 +41,30 @@ class TrayTests(unittest.TestCase):
             self.assertTrue(native.activate_existing())
             dispatch_tray_event()
             self.assertEqual(root.state(), "normal")
+            self.assertEqual(root.title(), drive_link.PRODUCT)
+            self.assertEqual(app.active_page, "setup")
+            app.navigation["drives"][1].invoke()
+            root.update()
+            self.assertTrue(app.pages["drives"].winfo_ismapped())
+            self.assertFalse(app.pages["setup"].winfo_ismapped())
+            self.assertEqual(app.page_title.get(), "Browse drives")
+
+            ancestor = ctypes.WinDLL("user32").GetAncestor
+            ancestor.argtypes = [wintypes.HWND, wintypes.UINT]
+            ancestor.restype = wintypes.HWND
+            caption = ctypes.WinDLL("dwmapi").DwmGetWindowAttribute
+            caption.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+            caption.restype = ctypes.c_long
+            colour = wintypes.DWORD()
+            # Windows 10 falls back to the native dark caption.
+            if caption(ancestor(root.winfo_id(), 2), 35, ctypes.byref(colour), ctypes.sizeof(colour)) == 0:
+                self.assertEqual(colour.value, int.from_bytes(bytes.fromhex(SHELL[1:]), "little"))
+
+            root.state("zoomed")
+            root.update()
+            self.assertEqual(root.state(), "zoomed")
+            root.state("normal")
+            root.update()
 
             root.iconify()
             root.update()

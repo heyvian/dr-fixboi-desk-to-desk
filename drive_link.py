@@ -17,6 +17,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import uuid
 
+from desktop_ui import (ActionRow, INK, PAPER, SHELL_MUTED, GOLD, ScrollPage, card, icon_image,
+                        set_titlebar, theme)
 from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT, VERSION
 from file_copy import copy_into, next_copy_path, snapshot
 from mirror import Mirror, drive_identity, find_original, save_job, seed
@@ -28,10 +30,6 @@ import updates
 import windows_setup
 
 
-PURPLE = "#241139"
-PAPER = "#fcf6eb"
-INK = "#26183c"
-ORANGE = "#ffca72"
 STARTUP = "--startup"
 
 
@@ -134,129 +132,189 @@ class Vian:
         icon = app_icon()
         if icon.is_file():
             self.window.iconbitmap(default=str(icon))
-        self.window.geometry("1100x710")
-        self.window.minsize(840, 620)
-        self.window.configure(background=PAPER)
-        style = ttk.Style(self.window)
-        style.theme_use("clam")
-        style.configure(".", font=("Segoe UI", 10), background=PAPER, foreground=INK)
-        style.configure("Treeview", rowheight=28, background="#fffcf7", fieldbackground="#fffcf7")
-        style.configure("Treeview.Heading", background="#efdeee", foreground=INK, font=("Segoe UI Semibold", 10))
-        style.map("Treeview", background=[("selected", "#593f76")], foreground=[("selected", "white")])
-        style.configure("TButton", padding=(10, 5))
-        style.configure("Action.TButton", background=ORANGE, font=("Segoe UI Semibold", 10))
+        width = min(1160, max(840, self.window.winfo_screenwidth() - 60))
+        height = min(760, max(560, self.window.winfo_screenheight() - 85))
+        self.window.geometry(f"{width}x{height}")
+        self.window.minsize(840, 560)
+        theme(self.window)
 
-        banner = tk.Frame(self.window, bg=PURPLE, padx=22, pady=13)
-        banner.pack(fill="x")
-        tk.Label(banner, text="✦  " + PRODUCT, bg=PURPLE, fg=ORANGE,
-                 font=("Segoe UI Black", 21), anchor="w").pack(side="left")
-        ttk.Button(banner, text="Exit Desk to Desk", command=self.exit).pack(side="right")
-        ttk.Button(banner, text="Hide to tray", command=self.hide_window).pack(side="right", padx=8)
-        ttk.Label(self.window, textvariable=self.status, padding=(18, 6)).pack(fill="x")
-        self.tabs = tabs = ttk.Notebook(self.window)
-        tabs.pack(fill="both", expand=True, padx=16, pady=(0, 10))
-        setup = ttk.Frame(tabs, padding=18)
-        tabs.add(setup, text="Setup")
-        self.build_setup(setup)
-        self.browse_tab = browse = ttk.Frame(tabs, padding=12)
-        sync = ttk.Frame(tabs, padding=12)
-        live = ttk.Frame(tabs, padding=18)
-        tabs.add(browse, text="Browse drives")
-        tabs.add(sync, text="Computers & sync")
-        tabs.add(live, text="Live access")
-        desktop = ttk.Frame(tabs, padding=18)
-        tabs.add(desktop, text="Remote Desktop")
-        self.build_desktop(desktop)
-        startup = ttk.Frame(tabs, padding=18)
-        tabs.add(startup, text="Startup & tray")
-        self.build_startup(startup)
-        recovery = ttk.Frame(tabs, padding=18)
-        tabs.add(recovery, text="Recovery")
-        self.recovery_pane = RecoveryPane(recovery, self, USER_ROOT / "recovery.json")
+        rail = ttk.Frame(self.window, style="Rail.TFrame", width=206)
+        rail.pack(side="left", fill="y")
+        rail.pack_propagate(False)
+        device = ttk.Frame(rail, style="Rail.TFrame", padding=(18, 16, 10, 14))
+        device.pack(fill="x")
+        logo_path = Path(__file__).with_name("desk-to-desk.png")
+        if not logo_path.is_file():
+            logo_path = logo_path.parent / "docs" / logo_path.name
+        if logo_path.is_file():
+            original = tk.PhotoImage(master=self.window, file=logo_path)
+            self.rail_logo = original.subsample(max(1, original.width() // 30))
+            ttk.Label(device, style="Rail.TLabel", image=self.rail_logo).pack(side="left", padx=(0, 9))
+        device_name = ttk.Frame(device, style="Rail.TFrame")
+        device_name.pack(side="left", fill="x")
+        ttk.Label(device_name, style="Quiet.Rail.TLabel", text="This PC").pack(anchor="w")
+        self.local_name = tk.StringVar(value=self.pairing.name)
+        ttk.Label(device_name, style="Device.Rail.TLabel", textvariable=self.local_name,
+                  wraplength=131).pack(anchor="w")
 
-        navigation = ttk.Frame(browse)
+        controls = ttk.Menubutton(rail, text="App menu", style="Rail.TMenubutton", cursor="hand2")
+        controls.pack(side="bottom", anchor="w", padx=14, pady=12)
+        menu = tk.Menu(controls, tearoff=False, background=PAPER, foreground=INK)
+        menu.add_command(label="Hide to tray", command=self.hide_window)
+        menu.add_command(label="Exit Desk to Desk", command=self.exit)
+        controls.configure(menu=menu)
+
+        main = ttk.Frame(self.window)
+        main.pack(side="left", fill="both", expand=True)
+        footer = ttk.Frame(main, style="Footer.TFrame", padding=(20, 6))
+        footer.pack(side="bottom", fill="x")
+        ttk.Label(footer, text=f"v{VERSION}", style="Footer.TLabel").pack(side="right")
+        status = ttk.Label(footer, textvariable=self.status, style="Footer.TLabel", justify="left")
+        status.pack(side="left", fill="x", expand=True)
+        footer.bind("<Configure>", lambda event: status.configure(wraplength=max(160, event.width - 96)))
+
+        header = ttk.Frame(main, padding=(23, 15, 20, 12))
+        header.pack(fill="x")
+        self.page_title = tk.StringVar()
+        ttk.Label(header, textvariable=self.page_title, style="Title.TLabel").pack(anchor="w")
+
+        self.workspace = ttk.Frame(main, padding=(22, 0, 20, 10))
+        self.workspace.pack(fill="both", expand=True)
+        self.workspace.columnconfigure(0, weight=1)
+        self.workspace.rowconfigure(0, weight=1)
+        self.pages = {}
+        self.navigation = {}
+        self.active_page = None
+        for name, label, build, scroll in (
+            ("desktop", "Remote Desktop", self.build_desktop, True),
+            ("drives", "Browse drives", self.build_browser, False),
+            ("sync", "Computers & sync", self.build_sync, False),
+            ("live", "Live access", self.build_live, True),
+            ("setup", "Setup", self.build_setup, True),
+            ("startup", "Startup & tray", self.build_startup, True),
+            ("recovery", "Recovery", self.build_recovery, True),
+        ):
+            if name == "setup":
+                ttk.Separator(rail, style="Rail.TSeparator").pack(fill="x", padx=18, pady=9)
+            page = ScrollPage(self.workspace) if scroll else ttk.Frame(self.workspace)
+            self.pages[name] = page
+            icons = (icon_image(self.window, name, SHELL_MUTED), icon_image(self.window, name, GOLD))
+            button = ttk.Button(rail, text=label, image=icons[0], compound="left", style="Rail.TButton",
+                                cursor="hand2", command=lambda key=name: self.select_page(key))
+            button.pack(fill="x", padx=12, pady=2)
+            self.navigation[name] = (label, button, icons)
+            build(page.content if scroll else page)
+        self.select_page("setup")
+        self.window.bind("<MouseWheel>", self.scroll_page, add="+")
+
+    def select_page(self, name):
+        previous = self.active_page
+        if previous == name:
+            return
+        if previous is not None:
+            self.pages[previous].grid_remove()
+            _, button, icons = self.navigation[previous]
+            button.configure(style="Rail.TButton", image=icons[0])
+        self.active_page = name
+        self.pages[name].grid(row=0, column=0, sticky="nsew")
+        label, button, icons = self.navigation[name]
+        button.configure(style="Selected.Rail.TButton", image=icons[1])
+        self.page_title.set(label)
+
+    def scroll_page(self, event):
+        page = self.pages[self.active_page]
+        if isinstance(page, ScrollPage):
+            page.wheel(event)
+
+    def build_browser(self, parent):
+        navigation = ttk.Frame(parent)
         navigation.pack(fill="x", pady=(0, 10))
         ttk.Button(navigation, text="This PC", command=self.navigate).pack(side="left")
-        ttk.Button(navigation, text="Up", command=self.up).pack(side="left", padx=6)
+        ttk.Button(navigation, text="Up", command=self.up).pack(side="left", padx=7)
         address = ttk.Entry(navigation, textvariable=self.current_path)
         address.pack(side="left", fill="x", expand=True)
         address.bind("<Return>", lambda _: self.go_to())
-        ttk.Button(navigation, text="Go", command=self.go_to).pack(side="left", padx=(6, 0))
-        self.browser = self.table(browse, ("Name", "Type"), (550, 140))
+        ttk.Button(navigation, text="Go", command=self.go_to).pack(side="left", padx=(7, 0))
+        browse_actions = ActionRow(parent)
+        browse_actions.pack(side="bottom", fill="x", pady=(10, 0))
+        browse_actions.button("Sync selected file or folder…", self.offer_selection, primary=True)
+        browse_actions.button("Copy once to PC…", lambda: self.offer_selection(copy=True))
+        browse_actions.button("Make folder accessible…", self.make_accessible)
+        browse_actions.button("Copy to this PC…", self.copy_local_selection)
+        ttk.Label(parent, style="Quiet.TLabel", textvariable=self.path_status).pack(side="bottom", anchor="w", pady=(5, 0))
+        self.browser = self.table(parent, ("Name", "Type"), (550, 140), icons=True)
+        self.browser_icons = {kind: icon_image(self.window, name, "#71537c")
+                              for kind, name in (("Drive", "drive"), ("Folder", "drives"), ("File", "file"))}
         self.browser.bind("<Double-1>", lambda _: self.open_selection())
-        browse_actions = ttk.Frame(browse)
-        browse_actions.pack(fill="x", pady=(9, 0))
-        ttk.Button(browse_actions, text="Sync selected file or folder…", style="Action.TButton",
-                   command=self.offer_selection).pack(side="left")
-        ttk.Button(browse_actions, text="Copy once to PC…",
-                   command=lambda: self.offer_selection(copy=True)).pack(side="left", padx=8)
-        ttk.Button(browse_actions, text="Make folder accessible…", command=self.make_accessible).pack(
-            side="left", padx=(0, 8))
-        ttk.Button(browse_actions, text="Copy to this PC…", command=self.copy_local_selection).pack(side="left")
-        ttk.Label(browse_actions, textvariable=self.path_status).pack(side="left", padx=4)
+        self.browser.bind("<Return>", lambda _: self.open_selection())
 
-        peers_bar = ttk.Frame(sync)
-        peers_bar.pack(fill="x", pady=(0, 6))
-        self.pair_button = ttk.Button(peers_bar, text="Pair a computer…", command=self.pair)
-        self.pair_button.pack(side="left")
-        ttk.Button(peers_bar, text="Pair with ID…", command=self.pair_with_id).pack(side="left", padx=6)
-        ttk.Button(peers_bar, text="Copy my device ID", command=self.copy_id).pack(side="left", padx=(0, 6))
-        ttk.Button(peers_bar, text="Remove selected computer…", command=self.remove_peer).pack(side="left")
-        ttk.Label(sync, textvariable=self.pair_status, wraplength=720).pack(anchor="w")
-        library_bar = ttk.Frame(sync)
-        library_bar.pack(fill="x", pady=(0, 6))
-        ttk.Label(library_bar, text="Default sync location").pack(side="left", padx=(0, 8))
-        ttk.Button(library_bar, text="Change…", command=self.choose_sync_library).pack(side="left")
-        ttk.Button(library_bar, text="Use default",
-                   command=lambda: self.run(lambda: self.set_sync_library(None))).pack(side="left", padx=6)
-        ttk.Label(library_bar, textvariable=self.library_display, wraplength=485).pack(side="left")
-        self.peer_table = self.table(sync, ("Paired computer", "Connection"), (400, 200), height=3, expand=False)
-        ttk.Label(sync, text="Sync folders and invitations", font=("Segoe UI Semibold", 11),
-                  padding=(0, 9, 0, 4)).pack(anchor="w")
-        self.sync_table = self.table(sync, ("Selection", "Status"), (510, 360), height=8)
+    def build_sync(self, parent):
+        peers_bar = ActionRow(parent)
+        peers_bar.pack(fill="x")
+        self.pair_button = peers_bar.button("Pair a computer…", self.pair, primary=True)
+        peers_bar.button("Pair with ID…", self.pair_with_id)
+        peers_bar.button("Copy my device ID", self.copy_id)
+        peers_bar.button("Remove selected computer…", self.remove_peer)
+        ttk.Label(parent, textvariable=self.pair_status, style="Quiet.TLabel", wraplength=590).pack(anchor="w")
+        library_bar = ActionRow(parent)
+        library_bar.pack(fill="x", pady=(3, 0))
+        library_bar.add(ttk.Label(library_bar, text="Default sync location", style="Section.TLabel"))
+        library_bar.button("Change…", self.choose_sync_library)
+        library_bar.button("Use default", lambda: self.run(lambda: self.set_sync_library(None)))
+        ttk.Label(parent, textvariable=self.library_display, style="Quiet.TLabel",
+                  wraplength=585, padding=(0, 0, 0, 8)).pack(anchor="w")
+
+        sync_actions = ActionRow(parent)
+        sync_actions.pack(side="bottom", fill="x", pady=(8, 0))
+        sync_actions.button("Accept invitation / Open local folder", self.sync_action)
+        sync_actions.button("Review conflict", self.review_conflict)
+        sync_actions.button("Stop sync / Finish copy…", self.stop_transfer)
+        ttk.Label(parent, textvariable=self.conflict_status, style="Quiet.TLabel").pack(side="bottom", anchor="w")
+        self.peer_table = self.table(parent, ("Paired computer", "Connection"), (400, 200), height=3, expand=False)
+        ttk.Label(parent, text="Sync folders and invitations", style="Section.TLabel",
+                  padding=(0, 12, 0, 6)).pack(anchor="w")
+        self.sync_table = self.table(parent, ("Selection", "Status"), (510, 360), height=4)
         self.sync_table.bind("<Double-1>", lambda _: self.sync_action())
-        ttk.Label(sync, textvariable=self.conflict_status, padding=(0, 5)).pack(anchor="w")
-        sync_actions = ttk.Frame(sync)
-        sync_actions.pack(fill="x")
-        ttk.Button(sync_actions, text="Accept invitation / Open local folder", command=self.sync_action).pack(side="left")
-        ttk.Button(sync_actions, text="Review conflict", command=self.review_conflict).pack(side="left", padx=6)
-        ttk.Button(sync_actions, text="Stop sync / Finish copy…", command=self.stop_transfer).pack(side="left")
+        self.sync_table.bind("<Return>", lambda _: self.sync_action())
 
-        ttk.Label(live, text="Open a live Windows share", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        ttk.Label(live, text=("Use Make folder accessible on the PC that has the files. "
-                              "Then enter the share address here on the other PC."),
-                  wraplength=675, padding=(0, 10)).pack(anchor="w")
+    def build_live(self, parent):
+        panel = card(parent, "Open a live Windows share")
+        ttk.Label(panel, style="Quiet.Card.TLabel", text=(
+            "On the source PC, choose Make folder accessible. Enter the share address here."
+        ), wraplength=530, justify="left").pack(anchor="w", pady=(0, 10))
         self.live_path = tk.StringVar()
-        ttk.Label(live, text=r"Share path   \\100.64.0.1\Project", padding=(0, 3)).pack(anchor="w")
-        ttk.Entry(live, textvariable=self.live_path, width=60).pack(anchor="w")
-        live_actions = ttk.Frame(live)
-        live_actions.pack(anchor="w", pady=10)
-        ttk.Button(live_actions, text="Browse in Desk to Desk", style="Action.TButton",
-                   command=lambda: self.open_live(browse=True)).pack(side="left")
-        ttk.Button(live_actions, text="Open in File Explorer", command=self.open_live).pack(side="left", padx=6)
-        ttk.Button(live_actions, text="Map a drive letter", command=self.map_live).pack(side="left")
+        ttk.Label(panel, style="Card.TLabel", text=r"Share path   \\100.64.0.1\Project").pack(anchor="w", pady=(0, 5))
+        ttk.Entry(panel, textvariable=self.live_path, width=48).pack(fill="x")
+        actions = ActionRow(panel, card=True)
+        actions.pack(fill="x", pady=(10, 0))
+        actions.button("Browse in Desk to Desk", lambda: self.open_live(browse=True), primary=True)
+        actions.button("Open in File Explorer", self.open_live)
+        actions.button("Map a drive letter", self.map_live)
         self.live_status = tk.StringVar(value="Use the mapped drive in Rhino’s File → Open dialog.")
-        ttk.Label(live, textvariable=self.live_status, wraplength=675).pack(anchor="w")
+        ttk.Label(panel, textvariable=self.live_status, style="Quiet.Card.TLabel", wraplength=530).pack(anchor="w")
+
+    def build_recovery(self, parent):
+        self.recovery_pane = RecoveryPane(parent, self, USER_ROOT / "recovery.json")
 
     def build_startup(self, parent):
         from windows_startup import enabled
 
         self.tray_status = tk.StringVar()
         self.start_with_windows = tk.BooleanVar()
-        ttk.Label(parent, text="Startup & tray", font=("Segoe UI Semibold", 15)).pack(anchor="w", pady=(0, 12))
-        ttk.Checkbutton(parent, text="Start in the tray when I sign in to Windows",
-                        variable=self.start_with_windows, command=self.set_startup).pack(anchor="w", pady=5)
+        panel = card(parent, "Launch")
+        ttk.Checkbutton(panel, text="Start in the tray when I sign in to Windows", style="Card.TCheckbutton",
+                        variable=self.start_with_windows, command=self.set_startup).pack(anchor="w")
+        panel = card(parent, "Window behavior")
         for label, variable in (
             ("Hide to tray when I minimize the window", self.minimize_to_tray),
             ("Keep running in the tray when I close the window", self.close_to_tray),
         ):
-            ttk.Checkbutton(parent, text=label, variable=variable, command=self.save_window_preferences).pack(
-                anchor="w", pady=5)
-        ttk.Label(parent, wraplength=690, text=(
-            "Sync continues in the background. Open Desk to Desk from the system tray or Start menu. "
-            "Use Exit Desk to Desk to close the app and stop watching individual files."
-        )).pack(anchor="w", pady=(12, 6))
-        ttk.Label(parent, textvariable=self.tray_status, wraplength=690).pack(anchor="w")
+            ttk.Checkbutton(panel, text=label, style="Card.TCheckbutton", variable=variable,
+                            command=self.save_window_preferences).pack(anchor="w")
+        ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
+            "Sync continues in the tray. Reopen from the system tray or Start menu."
+        )).pack(anchor="w", pady=(7, 0))
+        ttk.Label(parent, textvariable=self.tray_status, style="Quiet.TLabel", wraplength=530).pack(anchor="w")
         try:
             self.start_with_windows.set(enabled())
         except OSError as error:
@@ -313,55 +371,48 @@ class Vian:
             self.window.withdraw()
 
     def on_map(self, event):
-        if event.widget is self.window and self.available_update is not None:
-            self.window.after_idle(self.prompt_for_update)
+        if event.widget is self.window:
+            self.window.after_idle(set_titlebar, self.window)
+            if self.available_update is not None:
+                self.window.after_idle(self.prompt_for_update)
 
     def build_setup(self, parent):
-        ttk.Label(parent, text="Set up this PC", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        ttk.Label(parent, text="Desk to Desk installs Tailscale and RustDesk and starts Tailscale sign-in.",
-                  padding=(0, 8)).pack(anchor="w")
-        actions = ttk.Frame(parent)
-        actions.pack(anchor="w", pady=(4, 12))
-        self.install_button = ttk.Button(actions, text="Install and connect", style="Action.TButton",
-                                         command=self.install_tools)
-        self.install_button.pack(side="left")
-        self.signin_button = ttk.Button(actions, text="Sign in to Tailscale", command=self.sign_in_tailscale)
-        self.signin_button.pack(side="left", padx=(6, 0))
-        ttk.Button(actions, text="Open Tailscale", command=self.open_tailscale).pack(side="left", padx=(6, 0))
-        self.refresh_button = ttk.Button(actions, text="Refresh devices", command=self.refresh_tailnet)
-        self.refresh_button.pack(side="left", padx=6)
-        ttk.Label(parent, textvariable=self.setup_status, wraplength=690).pack(anchor="w")
-        local = ttk.Frame(parent)
-        local.pack(anchor="w", pady=(6, 18))
-        ttk.Label(local, textvariable=self.local_address).pack(side="left")
-        ttk.Button(local, text="Copy my address", command=self.copy_local_address).pack(side="left", padx=8)
+        panel = card(parent, "Tailscale connection")
+        ttk.Label(panel, style="Quiet.Card.TLabel",
+                  text="Install and connect Tailscale and RustDesk on this PC.").pack(anchor="w", pady=(0, 9))
+        actions = ActionRow(panel, card=True)
+        actions.pack(fill="x")
+        self.install_button = actions.button("Install and connect", self.install_tools, primary=True)
+        self.signin_button = actions.button("Sign in to Tailscale", self.sign_in_tailscale)
+        actions.button("Open Tailscale", self.open_tailscale)
+        self.refresh_button = actions.button("Refresh devices", self.refresh_tailnet)
+        ttk.Label(panel, textvariable=self.setup_status, style="Card.TLabel", wraplength=530).pack(anchor="w")
+        local = ActionRow(panel, card=True)
+        local.pack(fill="x", pady=(5, 0))
+        local.add(ttk.Label(local, textvariable=self.local_address, style="Quiet.Card.TLabel"))
+        local.button("Copy my address", self.copy_local_address)
 
-        ttk.Label(parent, text="Set up the home PC as a host", font=("Segoe UI Semibold", 12)).pack(anchor="w")
-        ttk.Label(parent, wraplength=690, justify="left", padding=(0, 6), text=(
-            "In RustDesk, open ⋮ → Settings → Security → Set permanent password. "
-            "You’ll use that password when you connect from the laptop."
-        )).pack(anchor="w")
-        ttk.Button(parent, text="Open RustDesk to set password",
-                   command=lambda: self.run(windows_setup.start_rustdesk)).pack(anchor="w", pady=(0, 8))
-        ttk.Label(parent, text="After setting the password, select your laptop and let Desk to Desk configure the host.",
-                  wraplength=690).pack(anchor="w")
-        peer = ttk.Frame(parent)
-        peer.pack(anchor="w", pady=(4, 10))
-        self.host_peer_menu = ttk.Combobox(peer, textvariable=self.setup_peer, state="readonly", width=36)
-        self.host_peer_menu.pack(side="left")
-        self.host_button = ttk.Button(peer, text="Configure this PC as host", command=self.configure_host)
-        self.host_button.pack(side="left", padx=6)
-        ttk.Label(parent, textvariable=self.host_status, wraplength=690).pack(anchor="w")
+        panel = card(parent, "Remote desktop host")
+        ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
+            "Set a permanent password in RustDesk under Settings → Security. "
+            "Then select the laptop you’ll connect from."
+        )).pack(anchor="w", pady=(0, 7))
+        password = ActionRow(panel, card=True)
+        password.pack(fill="x")
+        password.button("Open RustDesk to set password", lambda: self.run(windows_setup.start_rustdesk))
+        peer = ActionRow(panel, card=True)
+        peer.pack(fill="x")
+        self.host_peer_menu = peer.add(ttk.Combobox(peer, textvariable=self.setup_peer, state="readonly", width=36))
+        self.host_button = peer.button("Configure this PC as host", self.configure_host)
+        ttk.Label(panel, textvariable=self.host_status, style="Card.TLabel", wraplength=530).pack(anchor="w")
 
-        options = ttk.Frame(parent)
-        options.pack(anchor="w", pady=(22, 2))
-        self.update_button = ttk.Button(options, text="Check for updates",
-                                        command=lambda: self.check_for_updates(manual=True))
-        self.update_button.pack(side="left")
-        ttk.Label(options, text=f"Desk to Desk {VERSION}", padding=(8, 0)).pack(side="left")
-        ttk.Button(options, text="Display name…", command=self.rename_sync).pack(side="left", padx=6)
-        ttk.Button(options, text="Enable Tailscale sync", command=self.enable_sync).pack(side="left")
-        ttk.Label(parent, textvariable=self.update_status, wraplength=690).pack(anchor="w")
+        panel = card(parent, "Desk to Desk")
+        options = ActionRow(panel, card=True)
+        options.pack(fill="x")
+        self.update_button = options.button("Check for updates", lambda: self.check_for_updates(manual=True))
+        options.button("Display name…", self.rename_sync)
+        options.button("Enable Tailscale sync", self.enable_sync)
+        ttk.Label(panel, textvariable=self.update_status, style="Card.TLabel", wraplength=530).pack(anchor="w")
 
     def check_for_updates(self, *, manual=False):
         if self.update_button.instate(["disabled"]):
@@ -573,37 +624,35 @@ class Vian:
         self.background(configure, finish, self.host_status)
 
     def build_desktop(self, parent):
-        ttk.Label(parent, text="Connect to your home desktop", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        ttk.Label(parent, text="RustDesk streams your existing Windows desktop over Tailscale.",
-                  wraplength=680, padding=(0, 8)).pack(anchor="w")
+        panel = card(parent, "Connect to a PC")
         self.desktop_peer = tk.StringVar()
-        ttk.Label(parent, text="Home PC").pack(anchor="w", pady=(8, 4))
-        self.desktop_peer_menu = ttk.Combobox(parent, textvariable=self.desktop_peer, state="readonly", width=36)
+        ttk.Label(panel, text="Home PC", style="Card.TLabel").pack(anchor="w", pady=(3, 5))
+        self.desktop_peer_menu = ttk.Combobox(panel, textvariable=self.desktop_peer, state="readonly", width=38)
         self.desktop_peer_menu.pack(anchor="w")
         self.desktop_peer_menu.bind("<<ComboboxSelected>>", lambda _: self.desktop_address.set(
             self.tailnet_choices.get(self.desktop_peer.get(), "")))
-        ttk.Label(parent, text="Tailscale address").pack(anchor="w", pady=(8, 4))
-        address = ttk.Entry(parent, textvariable=self.desktop_address, width=38)
+        ttk.Label(panel, text="Tailscale address", style="Card.TLabel").pack(anchor="w", pady=(9, 5))
+        address = ttk.Entry(panel, textvariable=self.desktop_address, width=38)
         address.pack(anchor="w")
         address.bind("<Return>", lambda _: self.connect_desktop())
 
-        buttons = ttk.Frame(parent)
-        buttons.pack(anchor="w", pady=10)
-        self.desktop_connect = ttk.Button(buttons, text="Connect", style="Action.TButton", command=self.connect_desktop)
-        self.desktop_connect.pack(side="left")
-        ttk.Button(buttons, text="Select RustDesk…", command=self.select_rustdesk).pack(side="left", padx=8)
-        ttk.Button(buttons, text="Refresh devices", command=self.refresh_tailnet).pack(side="left")
+        buttons = ActionRow(panel, card=True)
+        buttons.pack(fill="x", pady=(12, 0))
+        self.desktop_connect = buttons.button("Connect", self.connect_desktop, primary=True)
+        buttons.button("Select RustDesk…", self.select_rustdesk)
+        buttons.button("Refresh devices", self.refresh_tailnet)
         self.update_desktop_status()
-        ttk.Label(parent, textvariable=self.desktop_status, wraplength=675).pack(anchor="w", pady=(0, 16))
+        ttk.Label(panel, textvariable=self.desktop_status, style="Quiet.Card.TLabel",
+                  wraplength=530, justify="left").pack(anchor="w")
 
-        ttk.Label(parent, text="On the home PC", font=("Segoe UI Semibold", 11)).pack(anchor="w")
-        ttk.Label(parent, wraplength=680, justify="left", padding=(0, 4), text=(
+        panel = card(parent, "On the home PC")
+        ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
             "Use Setup → Configure this PC as host and leave the PC awake."
-        )).pack(anchor="w", pady=(0, 12))
-        ttk.Label(parent, text="Multiple monitors", font=("Segoe UI Semibold", 11)).pack(anchor="w")
-        ttk.Label(parent, wraplength=680, justify="left", padding=(0, 4), text=(
-            "Use RustDesk’s monitor menu to switch home displays or open them in separate windows. "
-            "Enable Show displays as individual windows in RustDesk’s Display settings."
+        )).pack(anchor="w")
+        panel = card(parent, "Multiple monitors")
+        ttk.Label(panel, style="Quiet.Card.TLabel", wraplength=530, justify="left", text=(
+            "Use RustDesk’s monitor menu to switch displays. You can also enable "
+            "Show displays as individual windows in RustDesk’s Display settings."
         )).pack(anchor="w")
 
     def rustdesk_path(self):
@@ -662,10 +711,14 @@ class Vian:
         threading.Thread(target=open_session, daemon=True).start()
         self.window.after(100, finish)
 
-    def table(self, parent, columns, widths, height=14, expand=True):
+    def table(self, parent, columns, widths, height=14, expand=True, *, icons=False):
         container = ttk.Frame(parent)
         container.pack(fill="both", expand=expand)
-        table = ttk.Treeview(container, columns=columns, show="headings", height=height, selectmode="browse")
+        table = ttk.Treeview(container, columns=columns, show="tree headings" if icons else "headings",
+                             height=height, selectmode="browse")
+        if icons:
+            table.column("#0", width=34, stretch=False, minwidth=34)
+        table.tag_configure("alternate", background="#f8f2e9")
         for column, width in zip(columns, widths):
             table.heading(column, text=column)
             table.column(column, width=width, minwidth=120)
@@ -688,7 +741,7 @@ class Vian:
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             self.status.set(f"Sync engine unavailable · {error}")
             return
-        self.status.set(f"{socket.gethostname()}  ·  Sync engine running")
+        self.status.set("Sync engine running")
         threading.Thread(target=self.pairing.serve, args=(self.device_id, self.stopping), daemon=True).start()
         self.refresh()
 
@@ -771,22 +824,25 @@ class Vian:
                 rows[folder["id"]] = (" › ".join(parts), label)
             self.fill(self.sync_table, rows)
             if not self.file_operation:
-                self.status.set(f"{socket.gethostname()}  ·  Sync engine running")
+                self.status.set("Sync engine running")
         except (OSError, ValueError, KeyError, TypeError) as error:
             self.status.set(f"Sync status unavailable · {error}")
         finally:
             self.window.after(3500, self.refresh)
 
     @staticmethod
-    def fill(table, rows):
+    def fill(table, rows, images=None):
         current = table.selection()
         old = set(table.get_children())
-        for key, values in rows.items():
+        for index, (key, values) in enumerate(rows.items()):
+            options = {"values": values, "tags": ("alternate",) if index % 2 else ()}
+            if images:
+                options["image"] = images.get(values[1], images["File"])
             if key in old:
-                table.item(key, values=values)
+                table.item(key, **options)
                 old.remove(key)
             else:
-                table.insert("", "end", iid=key, values=values)
+                table.insert("", "end", iid=key, **options)
         for key in old:
             table.delete(key)
         if current and table.exists(current[0]):
@@ -810,7 +866,7 @@ class Vian:
             self.paths[key] = entry
             rows[key] = (entry.name if folder is not None else str(entry),
                          "Drive" if folder is None else "Folder" if entry.is_dir() else entry.suffix.upper() or "File")
-        self.fill(self.browser, rows)
+        self.fill(self.browser, rows, self.browser_icons)
 
     def go_to(self):
         value = self.current_path.get().strip()
@@ -842,6 +898,7 @@ class Vian:
         )
         if name is not None:
             self.run(lambda: self.pairing.rename(name))
+            self.local_name.set(self.pairing.name)
 
     def choose_sync_library(self):
         selected = filedialog.askdirectory(
@@ -909,6 +966,7 @@ class Vian:
         dialog = tk.Toplevel(self.window)
         dialog.title("Pair a computer")
         dialog.transient(self.window)
+        set_titlebar(dialog)
         dialog.grab_set()
         ttk.Label(dialog, text="Select a PC on your Tailscale account.", padding=(16, 12, 16, 6)).pack(anchor="w")
         choice = tk.StringVar(value=next(iter(peers)) if len(peers) == 1 else "")
@@ -956,6 +1014,7 @@ class Vian:
         dialog = tk.Toplevel(self.window)
         dialog.title("Copy to computers" if copy else "Sync to computers")
         dialog.transient(self.window)
+        set_titlebar(dialog)
         dialog.grab_set()
         options = {label: tk.BooleanVar(value=len(choices) == 1) for label in choices}
         for label, selected in options.items():
@@ -1269,6 +1328,7 @@ class Vian:
         dialog = tk.Toplevel(self.window)
         dialog.title(title)
         dialog.transient(self.window)
+        set_titlebar(dialog)
         dialog.grab_set()
         options = list(self.tailnet_choices)
         choice = tk.StringVar(value=options[0] if len(options) == 1 else "")
@@ -1288,7 +1348,7 @@ class Vian:
             address = private_unc(self.live_path.get())
             remote_desktop.check_peer(windows_setup.read_tailnet(), ntpath.splitdrive(address)[0][2:].split("\\", 1)[0])
             if browse:
-                self.tabs.select(self.browse_tab)
+                self.select_page("drives")
                 self.navigate(Path(address))
             else:
                 os.startfile(address)

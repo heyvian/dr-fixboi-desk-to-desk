@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.9/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.9/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.3.9)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.4.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.4.0)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -25,7 +25,7 @@ If Setup reports that the PC needs approval, approve that device in the [Tailsca
 
 Open **Startup & tray** and enable **Start in the tray when I sign in to Windows** on each PC where you want sync to resume automatically. Windows starts the app after you sign in. If you run from the ZIP, keep the extracted folder in the same place or re-enable the option after moving it.
 
-Closing the window sends Desk to Desk to the tray by default. Use **Hide to tray** any time, or enable **Hide to tray when I minimize the window** to use the regular minimize button. Reopen it from the tray icon or the Start menu. If the tray icon is in the notification area overflow, open **Show hidden icons** beside the clock. Choose **Exit Desk to Desk** from the tray menu or app window to quit.
+Closing the window sends Desk to Desk to the tray by default. Use **App menu → Hide to tray** any time, or enable **Hide to tray when I minimize the window** to use the regular minimize button. Reopen it from the tray icon or the Start menu. If the tray icon is in the notification area overflow, open **Show hidden icons** beside the clock. Choose **Exit Desk to Desk** from the tray menu or the **App menu** to quit.
 
 ## Update or uninstall Desk to Desk
 

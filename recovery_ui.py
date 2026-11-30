@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 from urllib.error import HTTPError
 
+from desktop_ui import ActionRow, card, set_titlebar
 import recovery
 import windows_setup
 
@@ -60,48 +61,44 @@ class RecoveryPane:
         self.paired = tk.StringVar()
         self.update_labels()
 
-        ttk.Label(parent, text="Recovery", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        ttk.Label(parent, text="Set up the home PC", font=("Segoe UI Semibold", 11),
-                  padding=(0, 10, 0, 3)).pack(anchor="w")
         self.buttons = []
-        self.row(parent, [
+        panel = card(parent, "Set up the home PC")
+        self.note(panel, "Restart Tailscale or RustDesk while the home PC is on. "
+                         "Wake from shutdown requires Ethernet and firmware support. "
+                         "Wake over the internet also needs a sender on your home network.")
+        self.row(panel, [
             ("Set up service recovery…", self.configure_services),
             ("Set up Wake-on-LAN…", self.configure_wake),
             ("Copy a setup code…", self.copy_saved),
             ("Show wake QR…", self.show_qr),
         ])
-        self.note(parent, "Recovery starts Tailscale and RustDesk on a running PC. Wake from shutdown requires Ethernet "
-                          "and firmware support. Wake over the internet also needs a sender on your home network.")
-        ttk.Label(parent, text="On the laptop", font=("Segoe UI Semibold", 11),
-                  padding=(0, 10, 0, 3)).pack(anchor="w")
-        self.row(parent, [
+        panel = card(parent, "On the laptop")
+        ttk.Label(panel, wraplength=530, textvariable=self.paired, style="Quiet.Card.TLabel").pack(anchor="w")
+        self.row(panel, [
             ("Pair a home PC…", self.pair),
             ("Recover home PC", lambda: self.request("services")),
             ("Wake home PC", lambda: self.request("wake")),
             ("Wake on local network", self.wake_local),
+            ("Test relay connection", self.check),
         ])
-        self.row(parent, [("Test relay connection", self.check)])
-        ttk.Label(parent, wraplength=700, textvariable=self.paired).pack(anchor="w", pady=(3, 0))
-        ttk.Label(parent, text="On the always-on device at home", font=("Segoe UI Semibold", 11),
-                  padding=(0, 10, 0, 3)).pack(anchor="w")
-        self.row(parent, [
+        panel = card(parent, "On the always-on device at home")
+        self.row(panel, [
             ("Install wake sender…", self.install_sender),
             ("Remove background task…", self.remove_task),
         ])
-        ttk.Label(parent, textvariable=self.status, wraplength=730, justify="left",
-                  padding=(0, 12, 0, 0)).pack(anchor="w")
+        ttk.Label(parent, textvariable=self.status, wraplength=530, justify="left",
+                  style="Quiet.TLabel").pack(anchor="w")
 
     @staticmethod
     def note(parent, text):
-        ttk.Label(parent, text=text, wraplength=730, justify="left").pack(anchor="w", pady=(3, 0))
+        ttk.Label(parent, text=text, wraplength=530, justify="left",
+                  style="Quiet.Card.TLabel").pack(anchor="w", pady=(0, 5))
 
     def row(self, parent, commands):
-        frame = ttk.Frame(parent)
-        frame.pack(anchor="w", pady=(2, 0))
+        frame = ActionRow(parent, card=True)
+        frame.pack(fill="x", pady=(5, 0))
         for label, command in commands:
-            button = ttk.Button(frame, text=label, command=command)
-            button.pack(side="left", padx=(0, 6))
-            self.buttons.append(button)
+            self.buttons.append(frame.button(label, command))
 
     def update_labels(self):
         labels = []
@@ -271,6 +268,7 @@ class RecoveryPane:
         dialog = tk.Toplevel(self.app.window)
         dialog.title("Pair the Android wake sender")
         dialog.transient(self.app.window)
+        set_titlebar(dialog)
         ttk.Label(dialog, text="Scan with Desk to Desk Wake Sender. Keep this code private.", padding=12).pack()
         dialog.qr = tk.PhotoImage(data=f"P6\n{side} {side}\n255\n".encode("ascii") + pixels,
                                   format="PPM", master=dialog)
