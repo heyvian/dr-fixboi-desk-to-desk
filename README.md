@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs, launches a remote desktop session, and manages project files on local, portable, and shared drives. You can run Rhino on your home PC and keep the project copy on your laptop in sync.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.8/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-VIAN/releases/download/v0.3.8/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-VIAN/) · [Release notes](https://github.com/heyvian/dr-fixboir-VIAN/releases/tag/v0.3.8)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.8/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/download/v0.3.8/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboir-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboir-desk-to-desk/releases/tag/v0.3.8)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -50,7 +50,7 @@ Choose a file or folder in **Browse drives** and select the destination PC. Desk
 
 For older versions and manually paired PCs, use **Copy my device ID** and **Pair with ID…**. Manual invitations and earlier invitations can be accepted from **Computers & sync** with a destination folder of your choice.
 
-On a fresh install, the default transfer library is the **Desk to Desk** folder in your Windows user folder. Existing Drive Link or VIAN libraries and sync settings carry over. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
+On a fresh install, the default transfer library is the **Desk to Desk** folder in your Windows user folder. Existing Drive Link or VIAN libraries and sync settings carry over. On each PC, use **Computers & sync → Default sync location → Change…** to pick a folder or drive for future incoming syncs and copies. Existing transfers keep their paths. If the selected drive is disconnected, incoming transfers wait for it. Receiving a single file creates a folder ending in **- sync** or **- copy** within that hierarchy. For Rhino projects that reference other models or textures, select the project folder to bring the relative paths along.
 
 Save in Rhino on the home PC and Desk to Desk updates the laptop version as soon as the completed file transfers. If the USB drive disconnects, reconnect it and Desk to Desk resumes. Keep Desk to Desk running on the original PC for single-file sync. It can stay in the tray while it watches for changes. Whole-folder transfers can continue through the sync engine after you exit Desk to Desk. Reconnect USB folders with their original drive letter.
 

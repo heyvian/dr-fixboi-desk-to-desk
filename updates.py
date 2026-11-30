@@ -9,7 +9,7 @@ import tempfile
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-REPOSITORY = "heyvian/dr-fixboir-VIAN"
+REPOSITORY = "heyvian/dr-fixboir-desk-to-desk"
 RELEASES_URL = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
 SETUP_NAME = "Desk-to-Desk-Windows-x64-Setup.exe"
 MAX_SETUP_BYTES = 150 * 1024**2

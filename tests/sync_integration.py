@@ -17,7 +17,7 @@ from drive_link import Vian
 from engine import Engine
 from file_copy import copy_into, snapshot
 from mirror import Mirror, drive_identity, save_job, seed
-from paths import decode_label, encode_label, mirror_path, private_unc
+from paths import copy_label, decode_label, encode_label, mirror_path, private_unc
 import sync_pairing
 
 def until(check):
@@ -99,17 +99,21 @@ with tempfile.TemporaryDirectory() as directory:
         left.share(share, label, stage, [right_id], file_name)
         invitation = until(lambda: (right.call("cluster/pending/folders") or {}).get(share))
         parts, single = decode_label(invitation["offeredBy"][left_id]["label"])
-        dest = mirror_path(root / "library", parts, single)
-        dest.mkdir(parents=True)
-        (dest / "existing.txt").write_text("keep this file")
+        right_pair.set_library(root / "library")
+        dest = mirror_path(right_pair.library, parts, single)
         inbox = SimpleNamespace(
-            engine=right, library=root / "library", pairing=right_pair, stopping=threading.Event(),
+            engine=right, library=right_pair.library, pairing=right_pair, stopping=threading.Event(),
             receive_lock=threading.Lock(), receiving=False, file_operation=False, receive_errors={},
             offers={share: (left_id, label, parts, single)},
             background=lambda work, done: done(work(None), None),
         )
         inbox.receive_transfer = partial(Vian.receive_transfer, inbox)
         with patch("drive_link.windows_setup.read_tailnet", return_value=tailnet(right_node, left_node)):
+            Vian.receive_same_account(inbox, right_pair.known_devices())
+            assert "unavailable" in inbox.receive_errors[share]
+            assert not inbox.library.exists()
+            dest.mkdir(parents=True)
+            (dest / "existing.txt").write_text("keep this file")
             Vian.receive_same_account(inbox, right_pair.known_devices())
         assert not inbox.receive_errors, inbox.receive_errors
         assert (dest / "existing.txt").read_text() == "keep this file"
@@ -168,7 +172,7 @@ with tempfile.TemporaryDirectory() as directory:
         print("folder structure, reconnect and simultaneous save conflict passed", flush=True)
 
         snapshot_id = "fixboi-" + "c" * 24
-        snapshot_label = encode_label("Laptop", "Projects (E)", ["Portfolio"], False, copy=True)
+        snapshot_label = encode_label("Laptop", "Projects (E)", ["Portfolio"], False, copy=True, automatic=True)
         snapshot_source, snapshot_stage = root / "copy-project", root / "copy-stage"
         (snapshot_source / "textures").mkdir(parents=True)
         (snapshot_source / "textures" / "asset.txt").write_text("original texture")
@@ -179,10 +183,17 @@ with tempfile.TemporaryDirectory() as directory:
         left.share(snapshot_id, snapshot_label, snapshot_stage, [right_id], mode="sendonly")
         offered = until(lambda: (right.call("cluster/pending/folders") or {}).get(snapshot_id))
         offered_label = offered["offeredBy"][left_id]["label"]
-        assert offered_label.startswith("VIAN Copy ")
+        assert copy_label(offered_label)
         parts, single = decode_label(offered_label)
-        target = mirror_path(root / "copies", parts, single, copy=True)
-        right.share(snapshot_id, offered_label, target, [left_id], mode="receiveonly")
+        copies = root / "copies"
+        copies.mkdir()
+        right_pair.set_library(copies)
+        inbox.library = copies
+        target = mirror_path(inbox.library, parts, single, copy=True)
+        inbox.offers = {snapshot_id: (left_id, offered_label, parts, single)}
+        with patch("drive_link.windows_setup.read_tailnet", return_value=tailnet(right_node, left_node)):
+            Vian.receive_same_account(inbox, right_pair.known_devices())
+        assert not inbox.receive_errors, inbox.receive_errors
         until(lambda: (target / "Project.3dm").exists() and (target / "textures" / "asset.txt").exists())
         assert (target / "Project.3dm").read_text() == "initial snapshot"
         assert not (target / ".stignore").exists()
@@ -190,8 +201,11 @@ with tempfile.TemporaryDirectory() as directory:
         right.call("db/scan", "POST", folder=snapshot_id)
         assert (snapshot_stage / "Project.3dm").read_text() == "initial snapshot"
         assert (snapshot_source / "Project.3dm").read_text() == "later original edit"
+        right_pair.stop_transfer(snapshot_id)
+        with patch("drive_link.windows_setup.read_tailnet", return_value=tailnet(right_node, left_node)):
+            Vian.receive_same_account(inbox, right_pair.known_devices())
+        assert all(folder["id"] != snapshot_id for folder in right.call("config/folders"))
         left.call(f"config/folders/{snapshot_id}", "DELETE")
-        right.call(f"config/folders/{snapshot_id}", "DELETE")
         assert (target / "Project.3dm").read_text() == "recipient edit"
         local = root / "local-copy"
         local.mkdir()

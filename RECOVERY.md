@@ -48,7 +48,7 @@ This starts the sender for testing. Configure the device’s supervisor or start
 
 ### Use a spare Android phone as the sender
 
-1. On the phone, open the [Desk to Desk download page](https://heyvian.github.io/dr-fixboir-VIAN/) and choose **Download Android wake sender**. Install the APK. Android may ask you to allow installs from your browser.
+1. On the phone, open the [Desk to Desk download page](https://heyvian.github.io/dr-fixboir-desk-to-desk/) and choose **Download Android wake sender**. Install the APK. Android may ask you to allow installs from your browser.
 2. On the home PC, after running **Set up Wake-on-LAN**, select **Recovery → Show wake QR**. In the Android app select **Scan QR code**, then **Start wake sender**. You can also paste the wake setup code. Scanning runs on the phone and the camera image stays there. The QR contains the private wake key. Only show it to a device you trust.
 3. Leave the phone plugged in at home on your normal Wi-Fi. Test **Wake home PC** with the phone screen off and the laptop on a hotspot. The app runs a visible service and requests startup when the phone reboots. If the manufacturer stops background apps, check Android’s battery settings for Desk to Desk Wake Sender and test again after a reboot.
 

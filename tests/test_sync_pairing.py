@@ -81,6 +81,20 @@ class SyncPairingTests(unittest.TestCase):
             reopened.stop_transfer(share)
             self.assertIn(share, sync_pairing.Pairing(engine, settings, "My PC").stopped_transfers())
 
+    def test_sync_library_can_be_set_and_reset_independently_of_display_name(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            pairing = sync_pairing.Pairing(Mock(), root / "sync.json", "My PC")
+            self.assertIsNone(pairing.library)
+            pairing.set_library(root / "projects")
+            pairing.rename("Studio desktop")
+            reopened = sync_pairing.Pairing(Mock(), root / "sync.json", "My PC")
+            self.assertEqual(reopened.library, root / "projects")
+            self.assertEqual(reopened.name, "Studio desktop")
+            reopened.set_library(None)
+            self.assertIsNone(reopened.library)
+            self.assertEqual(reopened.name, "Studio desktop")
+
     def test_new_auto_labels_keep_older_shares_readable(self):
         for automatic in (False, True):
             for copy in (False, True):

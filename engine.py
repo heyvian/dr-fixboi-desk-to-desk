@@ -108,8 +108,11 @@ class Engine:
         except URLError as error:
             if isinstance(error.reason, ConnectionRefusedError):
                 return
-            raise
-        deadline = time.monotonic() + 18
+            if not isinstance(error.reason, TimeoutError):
+                raise
+        except (TimeoutError, ConnectionResetError, RemoteDisconnected):
+            pass  # The request may have reached Syncthing before its listener closed.
+        deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             if self.process is not None and self.process.poll() is not None:
                 return

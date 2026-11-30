@@ -54,8 +54,10 @@ class Vian:
         self.receive_lock = threading.Lock()
         self.job_root = USER_ROOT / "file-jobs"
         home = Path.home()
-        self.library = next((home / name for name in ("Drive Link", "VIAN") if (home / name).is_dir()),
-                            home / "Desk to Desk")
+        self.default_library = next((home / name for name in ("Drive Link", "VIAN") if (home / name).is_dir()),
+                                    home / "Desk to Desk")
+        self.library = self.pairing.library or self.default_library
+        self.library_display = tk.StringVar(value=str(self.library))
         self.tailnet_choices = {}
         self.copy_state = {}
         self.mirror_lock = threading.Lock()
@@ -201,6 +203,13 @@ class Vian:
         ttk.Button(peers_bar, text="Copy my device ID", command=self.copy_id).pack(side="left", padx=(0, 6))
         ttk.Button(peers_bar, text="Remove selected computer…", command=self.remove_peer).pack(side="left")
         ttk.Label(sync, textvariable=self.pair_status, wraplength=720).pack(anchor="w")
+        library_bar = ttk.Frame(sync)
+        library_bar.pack(fill="x", pady=(0, 6))
+        ttk.Label(library_bar, text="Default sync location").pack(side="left", padx=(0, 8))
+        ttk.Button(library_bar, text="Change…", command=self.choose_sync_library).pack(side="left")
+        ttk.Button(library_bar, text="Use default",
+                   command=lambda: self.run(lambda: self.set_sync_library(None))).pack(side="left", padx=6)
+        ttk.Label(library_bar, textvariable=self.library_display, wraplength=485).pack(side="left")
         self.peer_table = self.table(sync, ("Paired computer", "Connection"), (400, 200), height=3, expand=False)
         ttk.Label(sync, text="Sync folders and invitations", font=("Segoe UI Semibold", 11),
                   padding=(0, 9, 0, 4)).pack(anchor="w")
@@ -834,6 +843,27 @@ class Vian:
         if name is not None:
             self.run(lambda: self.pairing.rename(name))
 
+    def choose_sync_library(self):
+        selected = filedialog.askdirectory(
+            parent=self.window, title="Choose the default folder for new syncs and copies",
+            initialdir=str(self.library if self.library.is_dir() else Path.home()), mustexist=True,
+        )
+        if selected:
+            self.run(lambda: self.set_sync_library(Path(selected)))
+
+    def set_sync_library(self, path):
+        if path is not None:
+            path = path.resolve(strict=True)
+            if not path.is_dir() or ctypes.windll.kernel32.GetDriveTypeW(path.anchor) not in (2, 3):
+                raise ValueError("Choose a folder on a local or removable Windows drive.")
+            if path == USER_ROOT or USER_ROOT in path.parents:
+                raise ValueError("Choose a folder outside Desk to Desk’s application storage.")
+        with self.receive_lock:
+            self.pairing.set_library(path)
+            self.library = path or self.default_library
+        self.library_display.set(str(self.library))
+        self.pair_status.set("New incoming syncs and copies will use this folder.")
+
     def enable_sync(self):
         if self.install_button.instate(["disabled"]):
             return
@@ -1095,6 +1125,8 @@ class Vian:
                 return
             copy = copy_label(label)
             if destination is None:
+                if self.pairing.library is not None and not self.library.is_dir():
+                    raise OSError("The default sync location is unavailable. Reconnect its drive or choose another folder.")
                 base = mirror_path(self.library, parts, single, copy=copy)
                 destination = next_copy_path(base, single, suffix=" - copy" if copy else " - sync")
             self.engine.share(share_id, label, destination, [peer], parts[-1] if single else None,

@@ -117,6 +117,19 @@ class Pairing:
         name = self.settings_data.get("name")
         return name if safe_component(name) and len(name) <= 64 else self.hostname
 
+    @property
+    def library(self):
+        value = self.settings_data.get("library")
+        if isinstance(value, str) and value:
+            path = Path(value)
+            if path.is_absolute():
+                return path
+        return None
+
+    def set_library(self, path):
+        with self.lock:
+            self.save({**self.settings_data, "library": str(path) if path is not None else ""})
+
     def save(self, data):
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.settings.with_suffix(".new")
