@@ -11,7 +11,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import tkinter as tk
@@ -656,12 +655,9 @@ class Vian:
             if not local or not rustdesk:
                 raise ValueError("Complete Install and connect first.")
             update("Configuring RustDesk · approve the Windows administrator prompt")
-            with tempfile.TemporaryDirectory(prefix="vian-host-") as temporary:
-                result = Path(temporary) / "result.txt"
-                code = windows_setup.elevated_script("ConfigureRustDesk.ps1", [rustdesk, peer, local, result])
-                detail = result.read_text(encoding="utf-8-sig").strip() if result.exists() else ""
-                if code or detail != "OK":
-                    raise OSError(detail or "Host setup did not complete. Open RustDesk and check its service.")
+            code, detail = windows_setup.elevated_script_result("ConfigureRustDesk.ps1", [rustdesk, peer, local])
+            if code or detail != "OK":
+                raise OSError(detail or "Host setup did not complete. Open RustDesk and check its service.")
             return ("Host configured. On your laptop, open Remote Desktop, choose this PC, and enter your "
                     "RustDesk password when you connect.")
 
@@ -1472,13 +1468,10 @@ class Vian:
 
         def create():
             remote_desktop.check_peer(windows_setup.read_tailnet(), peer)
-            with tempfile.TemporaryDirectory(prefix="vian-share-") as temporary:
-                result = Path(temporary) / "share.txt"
-                code = windows_setup.elevated_script("LiveShare.ps1", [folder, name, account, peer, result])
-                address = result.read_text(encoding="utf-8-sig").strip() if result.exists() else ""
-                if code or not address:
-                    raise OSError(address or "Windows could not create the share. Check the account and share name.")
-                return private_unc(address)
+            code, address = windows_setup.elevated_script_result("LiveShare.ps1", [folder, name, account, peer])
+            if code or not address:
+                raise OSError(address or "Windows could not create the share. Check the account and share name.")
+            return private_unc(address)
 
         def ready(address):
             self.window.clipboard_clear()

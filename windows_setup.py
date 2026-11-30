@@ -287,6 +287,15 @@ def elevated_script(name, values):
                         powershell_arguments(script, values))
 
 
+def elevated_script_result(name, values):
+    with tempfile.TemporaryDirectory(prefix="desk-to-desk-setup-") as temporary:
+        result = Path(temporary) / "result.txt"
+        # Keep ownership with this Windows user, even if elevation uses a different owner.
+        result.touch(exist_ok=False)
+        code = elevated_script(name, [*values, result])
+        return code, result.read_text(encoding="utf-8-sig").strip()
+
+
 def sync_firewall_enabled():
     import winreg
 

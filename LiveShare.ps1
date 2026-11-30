@@ -12,7 +12,56 @@ param(
     [string]$ResultFile
 )
 $ErrorActionPreference = 'Stop'
+$report = $null
+
+function Write-ShareResult([string]$Message) {
+    if ($report) {
+        $report.WriteLine($Message)
+        $report.Flush()
+    } else {
+        Write-Output $Message
+    }
+}
+
+function Test-MatchingShare($Share, $Rule, $FolderPath, $AccountSid, $Firewall) {
+    if ($Share.Path.TrimEnd('\') -ine $FolderPath.TrimEnd('\') -or
+        -not $Share.EncryptData -or $Share.CachingMode -ne 'None' -or
+        $Rule.Direction -ne 'Inbound' -or $Rule.Action -ne 'Allow' -or $Rule.Enabled -ne 'True' -or
+        $Rule.Profile -ne 'Any' -or $Rule.DisplayName -ne $Firewall.DisplayName) {
+        return $false
+    }
+    $access = @(Get-SmbShareAccess -Name $Share.Name)
+    if ($access.Count -ne 1 -or $access[0].AccessControlType -ne 'Allow' -or
+        $access[0].AccessRight -ne 'Change') {
+        return $false
+    }
+    $existingIdentity = [Security.Principal.NTAccount]::new($access[0].AccountName)
+    if ($existingIdentity.Translate([Security.Principal.SecurityIdentifier]).Value -ne $AccountSid) {
+        return $false
+    }
+    $addresses = $Rule | Get-NetFirewallAddressFilter
+    $ports = $Rule | Get-NetFirewallPortFilter
+    $interface = $Rule | Get-NetFirewallInterfaceFilter
+    $localAddresses = @($addresses.LocalAddress)
+    $remoteAddresses = @($addresses.RemoteAddress)
+    $localPorts = @($ports.LocalPort)
+    $interfaces = @($interface.InterfaceAlias)
+    return ($localAddresses.Count -eq 1 -and
+        $localAddresses[0] -in @($Firewall.LocalAddress, "$($Firewall.LocalAddress)/32") -and
+        $remoteAddresses.Count -eq 1 -and
+        $remoteAddresses[0] -in @($Firewall.RemoteAddress, "$($Firewall.RemoteAddress)/32") -and
+        $localPorts.Count -eq 1 -and $localPorts[0] -eq '445' -and
+        $ports.Protocol -in @('TCP', '6') -and
+        $interfaces.Count -eq 1 -and $interfaces[0] -eq $Firewall.InterfaceAlias)
+}
+
 try {
+    if ($ResultFile) {
+        $report = [IO.StreamWriter]::new(
+            [IO.File]::Open($ResultFile, [IO.FileMode]::Truncate, [IO.FileAccess]::Write, [IO.FileShare]::Read),
+            [Text.Encoding]::UTF8
+        )
+    }
     if ($Account -notmatch '^[^\\]+\\[^\\]+$') {
         throw 'Enter a specific Windows account as COMPUTER\User.'
     }
@@ -41,10 +90,6 @@ try {
         throw 'Enable rejection of unencrypted SMB sessions before creating this share.'
     }
     $ruleName = "DrFixBoi-DriveLink-$Name"
-    if ((Get-SmbShare -Name $Name -ErrorAction SilentlyContinue) -or
-        (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue)) {
-        throw 'That share or firewall rule already exists. Choose a new name.'
-    }
     $firewall = @{
         Name = $ruleName
         DisplayName = "Desk to Desk $Name"
@@ -57,23 +102,34 @@ try {
         InterfaceAlias = $adapterIP[0].InterfaceAlias
         Profile = 'Any'
     }
+    $shareAddress = ('\\{0}\{1}' -f $adapterIP[0].IPAddress, $Name)
+    $shares = @(Get-SmbShare -Name $Name -ErrorAction SilentlyContinue)
+    $rules = @(Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue)
+    if ($shares.Count -or $rules.Count) {
+        if ($shares.Count -eq 1 -and $rules.Count -eq 1 -and
+            (Test-MatchingShare $shares[0] $rules[0] $item.FullName $sid $firewall)) {
+            Write-ShareResult $shareAddress
+            return
+        }
+        throw 'A share or firewall rule with that name already exists with different settings. Choose a different share name.'
+    }
     New-NetFirewallRule @firewall | Out-Null
+    $created = $false
     try {
         New-SmbShare -Name $Name -Path $item.FullName -ChangeAccess $Account -EncryptData $true -CachingMode None | Out-Null
+        $created = $true
+        Write-ShareResult $shareAddress
     } catch {
-        Remove-NetFirewallRule -Name $ruleName
+        if ($created) { Remove-SmbShare -Name $Name -Force -ErrorAction SilentlyContinue }
+        Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
         throw
     }
-    $shareAddress = ('\\{0}\{1}' -f $adapterIP[0].IPAddress, $Name)
-    if ($ResultFile) {
-        $shareAddress | Set-Content -LiteralPath $ResultFile -Encoding UTF8
-    } else {
-        Write-Output $shareAddress
-    }
 } catch {
-    if ($ResultFile) {
-        $_.Exception.Message | Set-Content -LiteralPath $ResultFile -Encoding UTF8
+    if ($report) {
+        Write-ShareResult $_.Exception.Message
         exit 1
     }
     throw
+} finally {
+    if ($report) { $report.Dispose() }
 }

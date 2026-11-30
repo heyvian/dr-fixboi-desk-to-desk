@@ -2,7 +2,7 @@
 
 Desk to Desk connects your Windows PCs. Run apps remotely, send files from a USB drive, keep working copies in sync, or open a folder directly from the other PC.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.2/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.2/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.5.2)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.3/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.3/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.5.3)
 
 The preview targets Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
@@ -57,6 +57,8 @@ For example, to use files from a USB drive plugged into your laptop, start the t
 1. On the PC holding the folder, select it in **Files** and choose **Share live folder…**. Select the PC that should have access, confirm the share name and an account on the source PC that can edit the folder, then approve the Windows prompt.
 2. Send the copied folder address to the other PC. That PC opens **Live folders**, pastes the address, and chooses **Open in File Explorer**. If Windows prompts, use the source PC’s Windows account and password.
 3. Choose **Map a drive letter** to open or save through **This PC** in an app’s file picker. Edits go directly to the source folder. Desk to Desk uses an encrypted Windows share and scopes its new firewall rule to the selected Tailscale peer. To retire a share, remove it in Windows **Computer Management → Shared Folders → Shares**, then remove its Desk to Desk rule in **Windows Defender Firewall with Advanced Security**.
+
+If an older version showed **Permission denied** for a temporary result file, retry **Share live folder** with the same folder, share name, receiving PC, and account. Desk to Desk will recover the existing address when those settings match.
 
 ## Run Desk to Desk in the background
 

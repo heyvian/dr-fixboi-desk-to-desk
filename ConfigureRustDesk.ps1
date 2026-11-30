@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$ResultFile
 )
 $ErrorActionPreference = 'Stop'
+$report = $null
 
 function Read-Option([string]$Name) {
     $stdout = [IO.Path]::GetTempFileName()
@@ -33,6 +34,10 @@ function Set-Option([string]$Name, [string]$Value) {
 }
 
 try {
+    $report = [IO.StreamWriter]::new(
+        [IO.File]::Open($ResultFile, [IO.FileMode]::Truncate, [IO.FileAccess]::Write, [IO.FileShare]::Read),
+        [Text.Encoding]::UTF8
+    )
     $local = Get-NetIPAddress -IPAddress $LocalAddress -AddressFamily IPv4
     if ($local.InterfaceAlias -notlike 'Tailscale*') { throw 'Connect the Tailscale adapter before configuring the host.' }
     $service = Get-Service -Name 'RustDesk' -ErrorAction SilentlyContinue
@@ -67,8 +72,11 @@ try {
     }
     New-NetFirewallRule @firewall | Out-Null
     Set-Option 'direct-server' 'Y'
-    'OK' | Set-Content -LiteralPath $ResultFile -Encoding UTF8
+    $report.WriteLine('OK')
 } catch {
-    $_.Exception.Message | Set-Content -LiteralPath $ResultFile -Encoding UTF8
+    if (-not $report) { throw }
+    $report.WriteLine($_.Exception.Message)
     exit 1
+} finally {
+    if ($report) { $report.Dispose() }
 }
