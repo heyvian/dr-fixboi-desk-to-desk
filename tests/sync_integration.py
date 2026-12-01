@@ -155,8 +155,9 @@ with tempfile.TemporaryDirectory() as directory:
         right.share(folder_id, folder_label, right_folder, [left_id])
         right_file = right_folder / "Portfolio.3dm"
         left_file = left_folder / "Portfolio.3dm"
+        right_reference = right_folder / "textures" / "reference.txt"
         until(lambda: right_file.exists() and right_file.read_text() == "original")
-        assert (right_folder / "textures" / "reference.txt").read_text() == "reference"
+        until(lambda: right_reference.exists() and right_reference.read_text() == "reference")
         until(lambda: left.call("db/completion", folder=folder_id, device=right_id)["remoteState"] == "valid")
         right.call(f"config/devices/{left_id}", "PATCH", {"paused": True})
         until(lambda: not left.call("system/connections")["connections"][right_id]["connected"])
