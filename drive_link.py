@@ -207,6 +207,7 @@ class Vian:
             build(page.content if scroll else page)
         self.select_page("setup")
         self.window.bind("<MouseWheel>", self.scroll_page, add="+")
+        self.window.bind("<F5>", self.refresh_files, add="+")
 
     def select_page(self, name):
         previous = self.active_page
@@ -233,12 +234,14 @@ class Vian:
         )).pack(anchor="w", pady=(0, 8))
         navigation = ttk.Frame(parent)
         navigation.pack(fill="x", pady=(0, 10))
-        ttk.Button(navigation, text="This PC", command=self.navigate).pack(side="left")
-        ttk.Button(navigation, text="Up", command=self.up).pack(side="left", padx=7)
+        ttk.Button(navigation, text="This PC", width=0, command=self.navigate).pack(side="left", padx=(0, 7))
+        ttk.Button(navigation, text="Up", width=0, command=self.up).pack(side="left", padx=(0, 7))
+        self.refresh_files_button = ttk.Button(navigation, text="Refresh", width=0, command=self.refresh_files)
+        self.refresh_files_button.pack(side="left", padx=(0, 7))
         address = ttk.Entry(navigation, textvariable=self.current_path)
         address.pack(side="left", fill="x", expand=True)
         address.bind("<Return>", lambda _: self.go_to())
-        ttk.Button(navigation, text="Go", command=self.go_to).pack(side="left", padx=(7, 0))
+        ttk.Button(navigation, text="Go", width=0, command=self.go_to).pack(side="left", padx=(7, 0))
         actions = ttk.Frame(parent)
         actions.pack(side="bottom", fill="x", pady=(9, 0))
         self.file_choice = tk.StringVar(value="Select a file or folder to get started.")
@@ -247,13 +250,15 @@ class Vian:
         browse_actions.pack(fill="x")
         self.copy_once_button = browse_actions.button("Copy once…", lambda: self.offer_selection(copy=True), primary=True)
         self.sync_button = browse_actions.button("Sync both ways…", self.offer_selection)
+        self.sync_folder_button = browse_actions.button("Sync folder…", self.choose_sync_folder)
         self.share_button = browse_actions.button("Share live folder…", self.make_accessible)
         self.local_copy_button = browse_actions.button("Copy to this PC…", self.copy_local_selection)
         ttk.Label(actions, style="Quiet.TLabel", wraplength=555, justify="left", text=(
             "Copy once sends a separate copy. Sync both ways keeps both copies current. "
             "Share live folder lets the other PC open the original folder over the network."
         )).pack(anchor="w")
-        ttk.Label(parent, style="Quiet.TLabel", textvariable=self.path_status).pack(side="bottom", anchor="w", pady=(4, 0))
+        ttk.Label(parent, style="Quiet.TLabel", textvariable=self.path_status, wraplength=555,
+                  justify="left").pack(side="bottom", anchor="w", pady=(4, 0))
         self.browser = self.table(parent, ("Name", "Type"), (550, 140), icons=True)
         self.browser_icons = {kind: icon_image(self.window, name, "#71537c")
                               for kind, name in (("Drive", "drive"), ("Folder", "drives"), ("File", "file"))}
@@ -898,26 +903,49 @@ class Vian:
         for key in old:
             table.delete(key)
 
-    def navigate(self, folder=None):
+    def navigate(self, folder=None, *, refreshing=False):
+        selected_path = self.paths.get(self.selected(self.browser)) if refreshing else None
+        scroll = self.browser.yview()[0] if refreshing else 0
+        error_text = ""
         try:
-            entries = drive_roots() if folder is None else sorted(
-                folder.iterdir(), key=lambda item: (not item.is_dir(), item.name.casefold()))
+            if folder is None:
+                entries = [(drive, "Drive") for drive in drive_roots()]
+            else:
+                entries = [(entry, "Folder" if entry.is_dir() else entry.suffix.upper() or "File")
+                           for entry in folder.iterdir()]
+                entries.sort(key=lambda item: (item[1] != "Folder", item[0].name.casefold()))
         except OSError as error:
-            self.path_status.set(str(error))
-            return
+            if not refreshing:
+                self.path_status.set(str(error))
+                return
+            entries = []
+            error_text = f"Couldn’t refresh this location · {error}"
         self.folder = folder
         self.current_path.set(str(folder) if folder is not None else "This PC")
-        self.path_status.set(f"{len(entries)} items")
+        count = len(entries)
+        self.path_status.set(error_text or ("1 item" if count == 1 else f"{count} items"))
         self.paths.clear()
         rows = {}
+        restored = None
         self.browser.delete(*self.browser.get_children())
-        for entry in entries:
-            key = str(len(self.paths))
+        for index, (entry, kind) in enumerate(entries):
+            key = str(index)
             self.paths[key] = entry
-            rows[key] = (entry.name if folder is not None else str(entry),
-                         "Drive" if folder is None else "Folder" if entry.is_dir() else entry.suffix.upper() or "File")
+            rows[key] = (entry.name if folder is not None else str(entry), kind)
+            if entry == selected_path:
+                restored = key
         self.fill(self.browser, rows, self.browser_icons)
+        self.browser.yview_moveto(scroll)
+        if restored is not None:
+            self.browser.selection_set(restored)
+            self.browser.focus(restored)
+            self.browser.see(restored)
         self.update_file_actions()
+
+    def refresh_files(self, event=None):
+        if event is None or self.active_page == "drives":
+            self.navigate(self.folder, refreshing=True)
+            return "break"
 
     def update_file_actions(self, _=None):
         key = self.selected(self.browser)
@@ -1093,7 +1121,7 @@ class Vian:
         ttk.Label(dialog, text=path.name, style="Section.TLabel", wraplength=530).pack(anchor="w", padx=16, pady=(12, 4))
         ttk.Label(dialog, wraplength=530, justify="left", text=(
             "Select the PCs to receive a separate copy. Later changes stay on the PC you edit."
-            if copy else "Select the PCs to sync with. Saved changes will travel in both directions."
+            if copy else "Choose which PCs to sync with. Saved changes travel both ways. Folder sync includes subfolders."
         )).pack(anchor="w", padx=16, pady=(0, 8))
         ttk.Label(dialog, text="Destination PCs", style="Section.TLabel").pack(anchor="w", padx=16)
         options = {label: tk.BooleanVar(value=len(choices) == 1) for label in choices}
@@ -1123,7 +1151,20 @@ class Vian:
         return selected_peers
 
     def offer_selection(self, *, copy=False):
-        path = self.paths.get(self.selected(self.browser))
+        self.offer_transfer(self.paths.get(self.selected(self.browser)), copy=copy)
+
+    def choose_sync_folder(self):
+        if self.pair_busy or self.file_operation:
+            return
+        initial = self.folder
+        if initial is None or ctypes.windll.kernel32.GetDriveTypeW(initial.anchor) not in (2, 3):
+            initial = Path.home()
+        directory = filedialog.askdirectory(parent=self.window, title="Choose a folder to sync",
+                                            initialdir=str(initial), mustexist=True)
+        if directory:
+            self.offer_transfer(Path(directory), copy=False)
+
+    def offer_transfer(self, path, *, copy):
         if path is None or not self.device_id:
             messagebox.showinfo("Send files", "Select a file or folder on this PC and wait for Desk to Desk to finish starting.",
                                 parent=self.window)

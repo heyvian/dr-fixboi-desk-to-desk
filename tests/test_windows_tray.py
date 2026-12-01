@@ -50,6 +50,32 @@ class TrayTests(unittest.TestCase):
             self.assertFalse(app.pages["setup"].winfo_ismapped())
             self.assertEqual(app.page_title.get(), "Files")
             self.assertTrue(app.copy_once_button.instate(["disabled"]))
+
+            projects = Path(directory) / "Projects"
+            chosen = projects / "Working folder"
+            chosen.mkdir(parents=True)
+            app.navigate(projects)
+            app.browser.selection_set("0")
+            (projects / "Another folder").mkdir()
+            app.refresh_files_button.invoke()
+            self.assertEqual(app.paths[app.selected(app.browser)], chosen)
+            self.assertEqual(list(app.paths.values()), [projects / "Another folder", chosen])
+
+            chosen.rmdir()
+            app.browser.focus_set()
+            root.update()
+            app.browser.event_generate("<F5>")
+            root.update()
+            self.assertEqual(list(app.paths.values()), [projects / "Another folder"])
+            self.assertIsNone(app.selected(app.browser))
+
+            picked = projects / "Another folder"
+            with patch.object(drive_link.filedialog, "askdirectory", return_value=str(picked)) as picker, \
+                 patch.object(app, "offer_transfer") as send:
+                app.sync_folder_button.invoke()
+                self.assertEqual(picker.call_args.kwargs["initialdir"], str(projects))
+                send.assert_called_once_with(picked, copy=False)
+
             app.navigation["sync"][1].invoke()
             root.update()
             self.assertEqual(app.page_title.get(), "Transfers")
