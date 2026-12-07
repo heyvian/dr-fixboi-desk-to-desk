@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 DEVICE_ID = re.compile(r"[A-Z2-7]{7}(?:-[A-Z2-7]{7}){7}")
 SHARE_ID = re.compile(r"fixboi-[0-9a-f]{24}")
 PRODUCT = "Dr. FixBoi®’s Desk to Desk"
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 ENGINE_VERSION = "2.1.7"
 USER_ROOT = Path(os.getenv("LOCALAPPDATA", Path.home())) / "DrFixBoi" / "DriveLink"
 

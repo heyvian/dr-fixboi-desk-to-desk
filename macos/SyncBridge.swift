@@ -72,7 +72,7 @@ actor SyncBridge {
                              stateDirectory.path]
         let input = Pipe()
         let output = Pipe()
-        fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

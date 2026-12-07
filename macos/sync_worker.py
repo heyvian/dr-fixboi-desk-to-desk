@@ -28,7 +28,7 @@ def read_tailnet(binary):
 
 class SyncWorker:
     def __init__(self, root, syncthing, read_status):
-        self.root = root
+        self.root = root.resolve()
         self.read_status = read_status
         self.default_library = Path.home() / "Desk to Desk"
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -44,8 +44,9 @@ class SyncWorker:
 
     def folder(self, value):
         folder = Path(value)
-        if not folder.is_absolute() or folder.resolve() != folder or not folder.is_dir():
+        if not folder.is_absolute() or not folder.is_dir():
             raise ValueError("Choose an existing folder on this Mac or an attached drive.")
+        folder = folder.resolve(strict=True)
         if folder == self.root or self.root in folder.parents or folder in self.root.parents:
             raise ValueError("Choose a folder outside Desk to Desk’s application files.")
         return folder
