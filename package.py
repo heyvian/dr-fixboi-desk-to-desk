@@ -61,7 +61,7 @@ def build(downloads, output):
                      "Install Desk to Desk.cmd", "install_vian.py", "updates.py",
                      "windows_startup.py", "windows_tray.py", "recovery.py", "recovery_ui.py",
                      "RecoveryWorker.ps1", "ConfigureWake.ps1", "recovery-relay.php", "RECOVERY.md",
-                     "sync_pairing.py", "PairSync.ps1", "desktop_ui.py"]:
+                     "sync_pairing.py", "receive_files.py", "PairSync.ps1", "desktop_ui.py"]:
             shutil.copyfile(SOURCE / name, application / name)
         shutil.copyfile(SOURCE / "assets" / "desk-to-desk.ico", application / "desk-to-desk.ico")
         shutil.copyfile(SOURCE / "docs" / "desk-to-desk.png", application / "desk-to-desk.png")

@@ -24,5 +24,7 @@
     <string>NSApplication</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Desk to Desk connects to your other computers on Tailscale to sync folders.</string>
 </dict>
 </plist>

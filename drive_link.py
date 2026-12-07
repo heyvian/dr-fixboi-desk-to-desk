@@ -23,6 +23,7 @@ from engine import Engine, PRODUCT, SHARE_ID, USER_ROOT, VERSION
 from file_copy import copy_into, next_copy_path, snapshot
 from mirror import Mirror, drive_identity, find_original, save_job, seed
 from paths import automatic_label, copy_label, decode_label, encode_label, mirror_path, private_unc, volume_name
+from receive_files import receive_transfer as receive_local_transfer
 from recovery_ui import RecoveryPane
 import remote_desktop
 import sync_pairing
@@ -1383,22 +1384,8 @@ class Vian:
 
     def receive_transfer(self, share_id, peer, label, parts, single, *, destination=None, automatic=False):
         with self.receive_lock:
-            if share_id in self.pairing.stopped_transfers():
-                return
-            if automatic and peer not in self.pairing.known_devices():
-                return
-            if not any(device["deviceID"] == peer for device in self.engine.call("config/devices")):
-                return
-            if any(folder["id"] == share_id for folder in self.engine.call("config/folders")):
-                return
-            copy = copy_label(label)
-            if destination is None:
-                if self.pairing.library is not None and not self.library.is_dir():
-                    raise OSError("The default sync location is unavailable. Reconnect its drive or choose another folder.")
-                base = mirror_path(self.library, parts, single, copy=copy)
-                destination = next_copy_path(base, single, suffix=" - copy" if copy else " - sync")
-            self.engine.share(share_id, label, destination, [peer], parts[-1] if single else None,
-                              mode="receiveonly" if copy else "sendreceive", create_new=True)
+            receive_local_transfer(self.engine, self.pairing, self.library, share_id, peer, label, parts, single,
+                                   destination=destination, automatic=automatic)
 
     def receive_same_account(self, known):
         if self.receiving or self.file_operation:

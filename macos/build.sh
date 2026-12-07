@@ -10,6 +10,7 @@ image="$build/image"
 app="$image/Desk to Desk.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" dist
 ln -s /Applications "$image/Applications"
+resources="$app/Contents/Resources"
 
 cp macos/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $version" "$app/Contents/Info.plist"
@@ -24,13 +25,17 @@ for size in 16 32 128 256 512; do
     retina=$((size * 2))
     sips -z "$retina" "$retina" docs/desk-to-desk.png --out "$iconset/icon_$dimensions@2x.png" >/dev/null
 done
-iconutil -c icns "$iconset" -o "$app/Contents/Resources/DeskToDesk.icns"
+iconutil -c icns "$iconset" -o "$resources/DeskToDesk.icns"
+
+python3 -m macos.package_sync "$resources"
+"$resources/Python/$(uname -m)/python/bin/python3" -E -s -B \
+    tests/mac_sync_integration.py "$resources/Sync"
 
 xcrun swiftc -parse-as-library macos/Tailnet.swift tests/mac_tailnet.swift -o "$build/tailnet-test"
 "$build/tailnet-test"
 for architecture in arm64 x86_64; do
     xcrun swiftc -target "$architecture-apple-macos13.0" -sdk "$sdk" -parse-as-library -O \
-        macos/Tailnet.swift macos/DeskToDesk.swift -o "$build/DeskToDesk-$architecture"
+        macos/Tailnet.swift macos/DeskToDesk.swift macos/FileSync.swift -o "$build/DeskToDesk-$architecture"
 done
 xcrun lipo -create "$build/DeskToDesk-arm64" "$build/DeskToDesk-x86_64" -output "$app/Contents/MacOS/DeskToDesk"
 xcrun lipo "$app/Contents/MacOS/DeskToDesk" -verify_arch arm64 x86_64

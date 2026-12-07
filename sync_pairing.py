@@ -99,10 +99,11 @@ def exchange(local, address, request, own_id, *, timeout=4):
 
 
 class Pairing:
-    def __init__(self, engine, settings, hostname):
+    def __init__(self, engine, settings, hostname, *, status_provider=None):
         self.engine = engine
         self.settings = Path(settings)
         self.hostname = hostname
+        self.read_status = status_provider or (lambda: read_tailnet())
         self.lock = threading.Lock()
         try:
             data = json.loads(self.settings.read_text(encoding="utf-8"))
@@ -181,7 +182,7 @@ class Pairing:
                 and isinstance(binding.get("device"), str)}
 
     def discover(self, own_id, *, status=None):
-        local, _, peers = account_devices(read_tailnet() if status is None else status)
+        local, _, peers = account_devices(self.read_status() if status is None else status)
 
         def probe(item):
             address, peer = item
@@ -197,14 +198,14 @@ class Pairing:
             return f"{name}  ·  {address}", (address, peer["ID"], peer_id)
 
         devices = [(address, peer) for address, peer in peers.items()
-                   if (peer.get("OS") or "windows").lower() == "windows"]
+                   if (peer.get("OS") or "windows").lower() in {"windows", "macos", "darwin"}]
         with ThreadPoolExecutor(max_workers=8) as workers:
             result = list(workers.map(probe, devices))
         return dict(sorted(result, key=lambda item: item[0].casefold()))
 
     def pair(self, target, own_id):
         address, node, _ = target
-        local, own, peers = account_devices(read_tailnet())
+        local, own, peers = account_devices(self.read_status())
         peer = peers.get(address)
         if not peer or peer["ID"] != node:
             raise ValueError("The selected PC’s Tailscale identity changed. Refresh the computer list.")
@@ -215,7 +216,7 @@ class Pairing:
         return device_id
 
     def receive(self, connection, source, own_id, local):
-        current, own, peers = account_devices(read_tailnet())
+        current, own, peers = account_devices(self.read_status())
         if current != local or source not in peers:
             return
         request = read_message(connection)
@@ -232,7 +233,7 @@ class Pairing:
     def serve(self, own_id, stopping):
         while not stopping.is_set():
             try:
-                local, _, _ = account_devices(read_tailnet())
+                local, _, _ = account_devices(self.read_status())
                 with socket.socket() as listener:
                     if os.name == "nt":
                         listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -242,7 +243,7 @@ class Pairing:
                     refresh = time.monotonic() + 15
                     while not stopping.is_set():
                         if time.monotonic() >= refresh:
-                            current, _, _ = account_devices(read_tailnet())
+                            current, _, _ = account_devices(self.read_status())
                             if current != local:
                                 break
                             refresh = time.monotonic() + 15

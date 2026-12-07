@@ -1,21 +1,28 @@
 # Dr. FixBoi®’s Desk to Desk
 
-Desk to Desk lets you control a Windows PC from another Windows PC or a Mac. Between Windows PCs, it also copies and syncs files and opens shared folders.
+Desk to Desk lets you control a Windows PC from another Windows PC or a Mac. It syncs folders between Mac and Windows and also supports Windows live folders and recovery.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.6.1)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.7.0)
 
 The Windows app supports Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
 ## Use a Windows PC from a Mac
 
-The Mac remote desktop client supports macOS 13 Ventura or later on Apple silicon and Intel. The PC runs the Windows app, and the Mac uses Tailscale and RustDesk for the connection. [Download Desk to Desk for macOS](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.1/Desk-to-Desk-macOS.dmg)
+The Mac remote desktop client supports macOS 13 Ventura or later on Apple silicon and Intel. The PC runs the Windows app, and the Mac uses Tailscale and RustDesk for the connection. [Download Desk to Desk for macOS](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.0/Desk-to-Desk-macOS.dmg)
 
 1. Open the disk image and drag **Desk to Desk** into **Applications**. Open it from there. This preview is ad hoc signed and distributed without Apple notarization. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway** after your first attempt to open it. [Apple’s instructions](https://support.apple.com/en-us/102445)
 2. If the Mac is missing Tailscale or RustDesk, use the download buttons in Desk to Desk to get the official apps. Install both, then open Tailscale and sign in to the same account you use on the Windows PC.
 3. On the Windows PC, set a permanent RustDesk password if you haven’t already. In Desk to Desk’s **Setup**, select the Mac and click **Configure this PC as host**. The Mac’s Tailscale address appears in its Desk to Desk window to help identify it. Host setup allows the selected device. Reconfiguring the host switches which device is allowed.
 4. On the Mac, choose **Refresh devices**, select the Windows PC, and click **Connect**. Enter the host password in RustDesk. Keep the Windows PC awake while using it remotely.
 
-The Mac preview covers remote desktop. The **Files**, **Transfers**, **Live folders**, and **Recovery** screens described below are part of the Windows app.
+### Sync folders between Mac and Windows
+
+Install v0.7.0 or later on both computers, connect them to the same Tailscale account, and keep Desk to Desk open. On Windows, use **Setup → Enable incoming transfers** if the Mac can see the PC but cannot start a transfer.
+
+- **Mac to Windows.** Open **File Sync**, select the PC, and choose **Sync folder…**. On the PC, find it in **Transfers → Activity** and choose **Open working folder**.
+- **Windows to Mac.** Use **Files → Sync folder…** on Windows and select the Mac. On the Mac, find the transfer in **File Sync → Transfers**. Received files go to **~/Desk to Desk** by default. Use **Change location…** to choose where future transfers arrive.
+
+Both sides have a local working copy. Subfolders and saved changes sync both ways. The Mac uses the bundled Syncthing engine for these transfers. Tailscale is required for pairing. **Live folders** and **Recovery** are Windows features.
 
 ## Install Desk to Desk and connect your computers
 
@@ -110,6 +117,6 @@ Use Python 3.12 or later and run `python package.py`. The builder verifies the p
 
 For local development on Windows, put `syncthing.exe` beside the Python source and run `python drive_link.py` with a Python installation that includes Tk.
 
-On a Mac with Xcode or the Xcode Command Line Tools and Python 3, run `bash macos/build.sh` to test the Tailscale connection logic and build the universal disk image in `dist`.
+On a Mac with Xcode or the Xcode Command Line Tools and Python 3.12 or later, run `bash macos/build.sh` to test Tailscale discovery and two-peer sync and build the universal disk image in `dist`.
 
 Transfer behavior was verified with two Syncthing peers, including save-back, one-time copies, reconnects, and simultaneous-edit conflicts. Full Windows installation, live sharing, and dual-monitor performance still need a real-device test.

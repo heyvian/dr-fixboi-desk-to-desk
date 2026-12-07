@@ -36,10 +36,11 @@ class SyncPairingTests(unittest.TestCase):
             sync_pairing.account_devices(tailnet(tagged, self.peer))
 
     def test_lookup_distinguishes_duplicate_hostnames_and_checks_selected_node(self):
-        other = node("other", "100.64.0.8")
+        other = node("other", "100.64.0.8", OS="macOS")
+        phone = node("phone", "100.64.0.9", OS="ios")
         with (
             TemporaryDirectory() as directory,
-            patch.object(sync_pairing, "read_tailnet", return_value=tailnet(self.own, self.peer, other)),
+            patch.object(sync_pairing, "read_tailnet", return_value=tailnet(self.own, self.peer, other, phone)),
             patch.object(sync_pairing, "exchange", side_effect=OSError) as exchange,
         ):
             pairing = sync_pairing.Pairing(Mock(), Path(directory) / "sync.json", "My PC")

@@ -129,6 +129,7 @@ private final class ConnectionModel: ObservableObject {
 @MainActor
 private struct ConnectionView: View {
     @StateObject private var model = ConnectionModel()
+    @StateObject private var syncModel = FileSyncModel()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -136,67 +137,84 @@ private struct ConnectionView: View {
                 Label("Desk to Desk", systemImage: "display.2")
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Color(red: 1, green: 0.82, blue: 0.52))
-                Text("Remote Desktop")
-                    .foregroundStyle(.white)
+                Text("Remote desktop and file sync").foregroundStyle(.white)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
             .background(Color(red: 0.14, green: 0.07, blue: 0.22))
 
-            Form {
-                Section("Windows PC") {
-                    Picker("Connect to", selection: $model.selectedID) {
-                        Text(model.peers.isEmpty ? "No Windows PCs found" : "Choose a PC").tag("")
-                        ForEach(model.peers) { pc in
-                            Text(pc.label).tag(pc.id)
-                        }
-                    }
-                    .disabled(model.busy || model.peers.isEmpty)
-                    HStack {
-                        Button("Connect") { Task { await model.connect() } }
-                            .buttonStyle(.borderedProminent)
-                            .keyboardShortcut(.defaultAction)
-                            .disabled(!model.canConnect)
-                        Button("Refresh devices") { Task { await model.refresh() } }
-                            .keyboardShortcut("r")
-                            .disabled(model.busy)
-                        if model.busy { ProgressView().controlSize(.small) }
-                    }
-                    Text(model.networkStatus).foregroundStyle(.secondary)
-                    if !model.connectionStatus.isEmpty {
-                        Text(model.connectionStatus)
-                    }
+            TabView {
+                remoteDesktop
+                    .tabItem { Label("Remote Desktop", systemImage: "display") }
+                FileSyncView(model: syncModel, peers: model.peers,
+                             tailscale: model.tailscaleURL.flatMap { Bundle(url: $0)?.executableURL }) {
+                    await model.refresh()
                 }
-                Section("Connection setup") {
-                    LabeledContent("Tailscale") {
-                        Button(model.tailscaleURL == nil ? "Get Tailscale…" : "Open Tailscale") {
-                            Task { await model.open(.tailscale) }
-                        }
-                    }
-                    LabeledContent("RustDesk") {
-                        Button(model.rustDeskURL == nil ? "Get RustDesk…" : "Open RustDesk") {
-                            Task { await model.open(.rustDesk) }
-                        }
-                    }
-                    if let address = model.macAddress {
-                        LabeledContent("This Mac’s Tailscale address") {
-                            Text(address).monospacedDigit().textSelection(.enabled)
-                        }
-                    }
-                    Text("On the Windows PC, select this Mac in Setup → Configure this PC as host.")
-                        .foregroundStyle(.secondary)
-                    Link("Mac setup instructions", destination: URL(
-                        string: "https://heyvian.github.io/dr-fixboi-desk-to-desk/#mac"
-                    )!)
-                }
+                .tabItem { Label("File Sync", systemImage: "folder") }
             }
-            .formStyle(.grouped)
         }
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 520)
-        .task { await model.refresh() }
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 540)
+        .task {
+            await model.refresh()
+            while !Task.isCancelled {
+                await syncModel.refresh(tailscale: model.tailscaleURL.flatMap { Bundle(url: $0)?.executableURL })
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.refresh() }
         }
+    }
+
+    private var remoteDesktop: some View {
+        Form {
+            Section("Windows PC") {
+                Picker("Connect to", selection: $model.selectedID) {
+                    Text(model.peers.isEmpty ? "No Windows PCs found" : "Choose a PC").tag("")
+                    ForEach(model.peers) { pc in
+                        Text(pc.label).tag(pc.id)
+                    }
+                }
+                .disabled(model.busy || model.peers.isEmpty)
+                HStack {
+                    Button("Connect") { Task { await model.connect() } }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!model.canConnect)
+                    Button("Refresh devices") { Task { await model.refresh() } }
+                        .keyboardShortcut("r")
+                        .disabled(model.busy)
+                    if model.busy { ProgressView().controlSize(.small) }
+                }
+                Text(model.networkStatus).foregroundStyle(.secondary)
+                if !model.connectionStatus.isEmpty {
+                    Text(model.connectionStatus)
+                }
+            }
+            Section("Connection setup") {
+                LabeledContent("Tailscale") {
+                    Button(model.tailscaleURL == nil ? "Get Tailscale…" : "Open Tailscale") {
+                        Task { await model.open(.tailscale) }
+                    }
+                }
+                LabeledContent("RustDesk") {
+                    Button(model.rustDeskURL == nil ? "Get RustDesk…" : "Open RustDesk") {
+                        Task { await model.open(.rustDesk) }
+                    }
+                }
+                if let address = model.macAddress {
+                    LabeledContent("This Mac’s Tailscale address") {
+                        Text(address).monospacedDigit().textSelection(.enabled)
+                    }
+                }
+                Text("On the Windows PC, select this Mac in Setup → Configure this PC as host.")
+                    .foregroundStyle(.secondary)
+                Link("Mac setup instructions", destination: URL(
+                    string: "https://heyvian.github.io/dr-fixboi-desk-to-desk/#mac"
+                )!)
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
