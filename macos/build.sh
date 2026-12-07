@@ -33,7 +33,7 @@ for architecture in arm64 x86_64; do
         macos/Tailnet.swift macos/DeskToDesk.swift -o "$build/DeskToDesk-$architecture"
 done
 xcrun lipo -create "$build/DeskToDesk-arm64" "$build/DeskToDesk-x86_64" -output "$app/Contents/MacOS/DeskToDesk"
-xcrun lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/DeskToDesk"
+xcrun lipo "$app/Contents/MacOS/DeskToDesk" -verify_arch arm64 x86_64
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 

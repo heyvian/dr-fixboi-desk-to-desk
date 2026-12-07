@@ -91,8 +91,17 @@ jobs:
           trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
           app="$mount_dir/Desk to Desk.app"
           codesign --verify --strict "$app"
-          xcrun lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/DeskToDesk"
+          xcrun lipo "$app/Contents/MacOS/DeskToDesk" -verify_arch arm64 x86_64
           test "$(readlink "$mount_dir/Applications")" = /Applications
+          "$app/Contents/MacOS/DeskToDesk" > "$RUNNER_TEMP/desk-to-desk-mac.log" 2>&1 &
+          app_pid=$!
+          sleep 3
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            cat "$RUNNER_TEMP/desk-to-desk-mac.log"
+            exit 1
+          fi
+          kill "$app_pid"
+          wait "$app_pid" || true
       - uses: actions/upload-artifact@v4
         with:
           name: Desk-to-Desk-macOS
