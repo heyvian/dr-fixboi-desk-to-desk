@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#241139">
-  <meta name="description" content="Download Dr. FixBoi®’s Desk to Desk for Windows. Connect to your home PC, copy or sync project files, and open remote folders from your desktop apps.">
-  <title>Dr. FixBoi®’s Desk to Desk · Download for Windows</title>
+  <meta name="description" content="Download Dr. FixBoi®’s Desk to Desk for Windows and Mac. Connect to your Windows PC remotely and copy or sync files between Windows computers.">
+  <title>Dr. FixBoi®’s Desk to Desk · Download for Windows and Mac</title>
   <link rel="icon" type="image/png" href="desk-to-desk.png">
   <link rel="stylesheet" href="vian.css">
 </head>
@@ -16,6 +16,7 @@
       <a class="signature" href="./"><img class="mark" src="desk-to-desk.png" alt="" width="28" height="28"> Dr. FixBoi<sup>®</sup></a>
       <nav aria-label="Page sections">
         <a href="#install">Install</a>
+        <a href="#mac">Mac setup</a>
         <a href="#workflows">Workflows</a>
         <a href="#credits">Credits</a>
         <a href="https://github.com/heyvian/dr-fixboi-desk-to-desk">GitHub</a>
@@ -30,11 +31,12 @@
         <h1 id="title">Desk to Desk</h1>
         <p class="intro">Control your home PC, copy project files, and sync your saves between Windows computers.</p>
         <div class="download-actions">
-          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.6/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
-          <a class="detail-link" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.5.6/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.0/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.0/Desk-to-Desk-macOS.dmg">Download for Mac</a>
+          <a class="detail-link" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.0/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
           <a class="detail-link" href="Desk-to-Desk-Wake-Sender.apk" download>Download Android wake sender</a>
         </div>
-        <p class="metadata">v0.5.6 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.5.6">Release notes</a></p>
+        <p class="metadata">v0.6.0 preview · Windows 10/11 x64 · <a href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.6.0">Release notes</a></p>
       </div>
 
       <figure class="topology" aria-label="The home PC runs the application. The laptop controls it remotely while Desk to Desk syncs selected files in both directions.">
@@ -81,6 +83,33 @@
           <li>
             <h3>Start a remote session</h3>
             <p>On the laptop, choose your home PC in <strong>Remote Desktop</strong> and select <strong>Connect</strong>. Enter the password in RustDesk. The desktop opens in RustDesk’s window while Desk to Desk stays available for files.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="mac" class="section section-light">
+      <div class="shell section-grid">
+        <div class="section-lead">
+          <h2>Use your PC from a Mac</h2>
+          <p>The Mac client supports Apple silicon and Intel on macOS 13 or later. Use it for remote desktop. File sync, live sharing, and recovery are managed in the Windows app.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Install the Mac app</h3>
+            <p>Open the .dmg and drag <strong>Desk to Desk</strong> into Applications. If macOS blocks this preview, try opening it first, then use <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>. The preview is distributed without Apple notarization. <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a>.</p>
+          </li>
+          <li>
+            <h3>Connect the Mac to Tailscale</h3>
+            <p>Desk to Desk links to the official Tailscale and RustDesk installers. Install both on the Mac, then sign in to the same Tailscale account as the Windows PC.</p>
+          </li>
+          <li>
+            <h3>Allow the Mac on the Windows PC</h3>
+            <p>On the Windows PC, select the Mac in <strong>Setup</strong> and choose <strong>Configure this PC as host</strong>. The Mac app displays its Tailscale address to help identify it. Host setup allows the device you select.</p>
+          </li>
+          <li>
+            <h3>Start the remote session</h3>
+            <p>In Desk to Desk on your Mac, choose <strong>Refresh devices</strong>, select the Windows PC, and click <strong>Connect</strong>. Enter the Windows host’s permanent RustDesk password when prompted.</p>
           </li>
         </ol>
       </div>
