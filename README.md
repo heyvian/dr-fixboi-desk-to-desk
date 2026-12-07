@@ -1,6 +1,6 @@
 # Dr. FixBoi®’s Desk to Desk
 
-Desk to Desk connects your Windows PCs. Run apps remotely, send files from a USB drive, keep working copies in sync, or open a folder directly from the other PC.
+Desk to Desk lets you control a Windows PC from another Windows PC or a Mac. Between Windows PCs, it also copies and syncs files and opens shared folders.
 
 [Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.6.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.6.0)
 
