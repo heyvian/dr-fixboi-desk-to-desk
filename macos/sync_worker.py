@@ -150,10 +150,9 @@ class SyncWorker:
 
 
 if __name__ == "__main__":
-    syncthing, tailscale = sys.argv[1:]
-    worker = SyncWorker(Path.home() / "Library" / "Application Support" / "Desk to Desk", syncthing,
-                        lambda: read_tailnet(tailscale))
+    syncthing, tailscale, state_directory = sys.argv[1:]
     try:
+        worker = SyncWorker(Path(state_directory), syncthing, lambda: read_tailnet(tailscale))
         worker.serve()
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(json.dumps({"error": str(error)}), flush=True)

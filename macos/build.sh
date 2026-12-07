@@ -30,12 +30,14 @@ iconutil -c icns "$iconset" -o "$resources/DeskToDesk.icns"
 python3 -m macos.package_sync "$resources"
 "$resources/Python/$(uname -m)/python/bin/python3" -E -s -B \
     tests/mac_sync_integration.py "$resources/Sync"
+xcrun swiftc -parse-as-library macos/SyncBridge.swift tests/mac_sync_bridge.swift -o "$build/sync-bridge-test"
+"$build/sync-bridge-test" "$resources"
 
 xcrun swiftc -parse-as-library macos/Tailnet.swift tests/mac_tailnet.swift -o "$build/tailnet-test"
 "$build/tailnet-test"
 for architecture in arm64 x86_64; do
     xcrun swiftc -target "$architecture-apple-macos13.0" -sdk "$sdk" -parse-as-library -O \
-        macos/Tailnet.swift macos/DeskToDesk.swift macos/FileSync.swift -o "$build/DeskToDesk-$architecture"
+        macos/Tailnet.swift macos/DeskToDesk.swift macos/FileSync.swift macos/SyncBridge.swift -o "$build/DeskToDesk-$architecture"
 done
 xcrun lipo -create "$build/DeskToDesk-arm64" "$build/DeskToDesk-x86_64" -output "$app/Contents/MacOS/DeskToDesk"
 xcrun lipo "$app/Contents/MacOS/DeskToDesk" -verify_arch arm64 x86_64

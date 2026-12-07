@@ -2,13 +2,13 @@
 
 Desk to Desk lets you control a Windows PC from another Windows PC or a Mac. It syncs folders between Mac and Windows and also supports Windows live folders and recovery.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.7.0)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.1/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.1/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.7.1)
 
 The Windows app supports Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
 ## Use a Windows PC from a Mac
 
-The Mac remote desktop client supports macOS 13 Ventura or later on Apple silicon and Intel. The PC runs the Windows app, and the Mac uses Tailscale and RustDesk for the connection. [Download Desk to Desk for macOS](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.0/Desk-to-Desk-macOS.dmg)
+The Mac remote desktop client supports macOS 13 Ventura or later on Apple silicon and Intel. The PC runs the Windows app, and the Mac uses Tailscale and RustDesk for the connection. [Download Desk to Desk for macOS](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.1/Desk-to-Desk-macOS.dmg)
 
 1. Open the disk image and drag **Desk to Desk** into **Applications**. Open it from there. This preview is ad hoc signed and distributed without Apple notarization. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway** after your first attempt to open it. [Apple’s instructions](https://support.apple.com/en-us/102445)
 2. If the Mac is missing Tailscale or RustDesk, use the download buttons in Desk to Desk to get the official apps. Install both, then open Tailscale and sign in to the same account you use on the Windows PC.
@@ -17,7 +17,7 @@ The Mac remote desktop client supports macOS 13 Ventura or later on Apple silico
 
 ### Sync folders between Mac and Windows
 
-Install v0.7.0 or later on both computers, connect them to the same Tailscale account, and keep Desk to Desk open. On Windows, use **Setup → Enable incoming transfers** if the Mac can see the PC but cannot start a transfer.
+Install v0.7.1 or later on both computers, connect them to the same Tailscale account, and keep Desk to Desk open. On Windows, use **Setup → Enable incoming transfers** if the Mac can see the PC but cannot start a transfer.
 
 - **Mac to Windows.** Open **File Sync**, select the PC, and choose **Sync folder…**. On the PC, find it in **Transfers → Activity** and choose **Open working folder**.
 - **Windows to Mac.** Use **Files → Sync folder…** on Windows and select the Mac. On the Mac, find the transfer in **File Sync → Transfers**. Received files go to **~/Desk to Desk** by default. Use **Change location…** to choose where future transfers arrive.
