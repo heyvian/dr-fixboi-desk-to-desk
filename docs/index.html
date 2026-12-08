@@ -17,6 +17,7 @@
       <nav aria-label="Page sections">
         <a href="#install">Install</a>
         <a href="#mac">Mac setup</a>
+        <a href="#android">Android</a>
         <a href="#workflows">Workflows</a>
         <a href="#credits">Credits</a>
         <a href="https://github.com/heyvian/dr-fixboi-desk-to-desk">GitHub</a>
@@ -29,14 +30,14 @@
       <div class="hero-copy">
         <p class="eyebrow">Dr. FixBoi<sup>®</sup>’s remote desktop utility</p>
         <h1 id="title">Desk to Desk</h1>
-        <p class="intro">Control your home PC from Windows or Mac and keep working folders in sync.</p>
+        <p class="intro">Control your home PC from Windows, Mac, or Android and keep working folders in sync.</p>
         <div class="download-actions">
-          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.2/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
-          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.2/Desk-to-Desk-macOS.dmg">Download for Mac</a>
-          <a class="detail-link" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.2/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
-          <a class="detail-link" href="Desk-to-Desk-Wake-Sender.apk" download>Download Android wake sender</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.8.0/Desk-to-Desk-Windows-x64-Setup.exe">Download Windows Setup</a>
+          <a class="button" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.8.0/Desk-to-Desk-macOS.dmg">Download for Mac</a>
+          <a class="detail-link" href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.8.0/Desk-to-Desk-Windows-x64.zip">ZIP download</a>
+          <a class="button" href="Desk-to-Desk-Android.apk" download>Download for Android</a>
         </div>
-        <p class="metadata">v0.7.2 preview · Windows 10/11 x64 · macOS 13+ · <a href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.7.2">Release notes</a></p>
+        <p class="metadata">v0.8.0 preview · Windows 10/11 x64 · macOS 13+ · Android 8+ ARM64 · <a href="https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.8.0">Release notes</a></p>
       </div>
 
       <figure class="topology" aria-label="The home PC runs the application. The laptop controls it remotely while Desk to Desk syncs selected files in both directions.">
@@ -114,6 +115,32 @@
           <li>
             <h3>Sync folders between Mac and Windows</h3>
             <p>Keep Desk to Desk open on both computers. On the Mac, choose a PC in <strong>File Sync</strong> and click <strong>Sync folder…</strong>. On Windows, use <strong>Files → Sync folder…</strong> and choose the Mac. The receiving computer shows the working folder in Transfers. On Mac it appears under <strong>File Sync</strong>.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="android" class="section section-light">
+      <div class="shell section-grid">
+        <div class="section-lead">
+          <h2>Use Desk to Desk on Android</h2>
+          <p>Install the APK on an ARM64 phone with Android 8 or later. Choose Full app on the phone you carry, or Wake sender on a phone you leave at home.</p>
+          <p><a href="Desk-to-Desk-Android.apk" download>Download the signed APK</a> · <a href="Desk-to-Desk-Android.sha256">SHA-256 checksum</a></p>
+          <p><a href="Desk-to-Desk-Wake-Sender.apk" download>Legacy wake-only APK</a></p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Control your home PC</h3>
+            <p>Choose <strong>Full app</strong>. Install RustDesk and Tailscale and connect Tailscale to the account you use on the PC. On Windows, select the phone in <strong>Setup</strong> and choose <strong>Configure this PC as host</strong>. Enter the PC’s Tailscale address on Android and choose <strong>Connect with RustDesk</strong>.</p>
+          </li>
+          <li>
+            <h3>Copy and sync files and folders</h3>
+            <p>On Windows, use v0.8.0 or later and choose <strong>Setup → Enable incoming transfers</strong>. On Android, open <strong>Files → Start file transfers</strong> and use the PC’s sync Device ID to pair.</p>
+          </li>
+          <li>
+            <h3>Wake the PC</h3>
+            <p>On the phone you carry, pair under <strong>Recovery</strong> and choose <strong>Wake home PC</strong>. On a phone that stays at home, choose <strong>Wake sender</strong>, scan the wake QR, and start the sender.</p>
+            <p><a href="https://github.com/heyvian/dr-fixboi-desk-to-desk#use-desk-to-desk-on-android">Android setup instructions</a></p>
           </li>
         </ol>
       </div>

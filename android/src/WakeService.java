@@ -126,15 +126,15 @@ public final class WakeService extends Service {
 
         String detail = Boolean.TRUE.equals(job.opt("check"))
             ? "The Android wake sender replied over HTTPS."
-            : sendLocalPacket(profile.packet);
+            : sendLocalPacket(this, profile.packet);
         known.put("detail", detail);
         settings.edit().putString(seenKey, seen.toString()).commit();
         profile.report(id, detail);
         return id;
     }
 
-    private String sendLocalPacket(byte[] packet) {
-        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+    static String sendLocalPacket(Context context, byte[] packet) {
+        ConnectivityManager networks = context.getSystemService(ConnectivityManager.class);
         for (Network network : networks.getAllNetworks()) {
             NetworkCapabilities caps = networks.getNetworkCapabilities(network);
             if (caps == null || (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)

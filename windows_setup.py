@@ -296,12 +296,12 @@ def elevated_script_result(name, values):
         return code, result.read_text(encoding="utf-8-sig").strip()
 
 
-def sync_firewall_enabled():
+def sync_firewall_enabled(*, current=True):
     import winreg
 
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\DrFixBoi\DeskToDesk") as key:
-            return winreg.QueryValueEx(key, "TailscaleSync")[0] == 1
+            return winreg.QueryValueEx(key, "TailscaleSync")[0] >= (2 if current else 1)
     except OSError:
         return False
 
@@ -309,7 +309,8 @@ def sync_firewall_enabled():
 def enable_sync_firewall(*, force=False):
     if not force and sync_firewall_enabled():
         return
-    if elevated_script("PairSync.ps1", ["allow"]):
+    engine = Path(__file__).resolve().with_name("syncthing.exe")
+    if elevated_script("PairSync.ps1", ["allow", engine]):
         raise OSError("Windows could not allow Desk to Desk on the Tailscale interface. Connect Tailscale, then retry.")
 
 
@@ -318,7 +319,7 @@ if __name__ == "__main__":
         if sys.argv[1:] == ["--enable-sync"]:
             if installed_executable("Tailscale", "tailscale.exe") and read_tailnet()["BackendState"] == "Running":
                 enable_sync_firewall()
-        elif sys.argv[1:] == ["--disable-sync"] and sync_firewall_enabled():
+        elif sys.argv[1:] == ["--disable-sync"] and sync_firewall_enabled(current=False):
             sys.exit(elevated_script("PairSync.ps1", ["remove"]))
     except (OSError, ValueError, subprocess.SubprocessError):
         sys.exit(1)

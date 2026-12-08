@@ -96,6 +96,22 @@ class SyncPairingTests(unittest.TestCase):
             self.assertIsNone(reopened.library)
             self.assertEqual(reopened.name, "Studio desktop")
 
+    def test_android_can_receive_after_pairing_from_phone_without_an_inbound_connection(self):
+        phone = node("phone", "100.64.0.9", OS="android")
+        status = tailnet(self.own, phone)
+        engine = Mock()
+        with TemporaryDirectory() as directory, patch.object(sync_pairing, "exchange") as exchange:
+            pairing = sync_pairing.Pairing(engine, Path(directory) / "sync.json", "My PC", status_provider=lambda: status)
+            self.assertEqual(pairing.discover(device_id("A")), {})
+            pairing.trust(self.own, phone, device_id("B"), "My phone")
+            target, = pairing.discover(device_id("A")).values()
+            self.assertEqual(pairing.pair(target, device_id("A")), device_id("B"))
+            pairing.forget(device_id("B"))
+            self.assertEqual(pairing.discover(device_id("A")), {})
+            with self.assertRaisesRegex(ValueError, "Pair from"):
+                pairing.pair(target, device_id("A"))
+            exchange.assert_not_called()
+
     def test_new_auto_labels_keep_older_shares_readable(self):
         for automatic in (False, True):
             for copy in (False, True):

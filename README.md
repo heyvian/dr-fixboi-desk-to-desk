@@ -1,14 +1,25 @@
 # Dr. FixBoi®’s Desk to Desk
 
-Desk to Desk lets you control a Windows PC from another Windows PC or a Mac. It syncs folders between Mac and Windows and also supports Windows live folders and recovery.
+Desk to Desk lets you control a Windows PC from another Windows PC, a Mac, or Android. It also handles file copies, two-way folder sync, live folders, and recovery.
 
-[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.2/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.2/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.7.2)
+[Download Windows Setup](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.8.0/Desk-to-Desk-Windows-x64-Setup.exe) · [Download ZIP](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.8.0/Desk-to-Desk-Windows-x64.zip) · [Install and use Desk to Desk](https://heyvian.github.io/dr-fixboi-desk-to-desk/) · [Release notes](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/tag/v0.8.0)
 
 The Windows app supports Windows 10 and 11 on x64. You’ll need administrator access for the component installers and host setup, an internet connection, and a Tailscale account. The Windows setup executable is unsigned.
 
+## Use Desk to Desk on Android
+
+[Download the signed Android APK](https://heyvian.github.io/dr-fixboi-desk-to-desk/Desk-to-Desk-Android.apk) for ARM64 phones with Android 8 or later. Open it on the phone and allow installs from your browser if Android asks. The APK updates the original Wake Sender in place and retains its pairing. A [legacy wake-only download](https://heyvian.github.io/dr-fixboi-desk-to-desk/Desk-to-Desk-Wake-Sender.apk) remains available for other Android architectures.
+
+- **Desktop** opens the official RustDesk app. Install RustDesk and Tailscale, connect Tailscale to the account you use on Windows, and run **Setup → Configure this PC as host** on Windows with your phone selected. Enter the Windows PC’s Tailscale IPv4 address in the Android app and choose **Connect with RustDesk**. The current Windows host setup allows one client at a time.
+- **Files** copies files or whole folders and syncs folders in both directions. On Windows, install v0.8.0 or later, run **Setup → Enable incoming transfers**, and copy the PC’s sync Device ID from **Transfers → Paired PCs → Copy my device ID**. On Android, choose **Files → Start file transfers**, enter the computer’s address and Device ID, and choose **Pair for file transfers**. Open received files with **Open working files**. To sync an original folder on Android 11 or later, including a connected USB drive, choose **Sync an original Android or USB folder** and grant All files access. You can also sync a working copy in the Desk to Desk library using the standard folder picker.
+- **Live** opens a Windows live folder in an installed file manager that accepts SMB links and supports encrypted SMB 3. Create the share for the phone on Windows and paste the copied address on Android.
+- **Recovery** sends wake and service recovery requests from the phone you carry. **Wake sender** is the mode for a separate phone that stays plugged in at home. Switch modes from inside the app. [Recovery instructions](RECOVERY.md)
+
+Keep Tailscale connected and the file transfer notification active while syncing. Android 15 and later can pause long-running background file transfers. To resume, reopen Desk to Desk and choose **Files → Start file transfers**.
+
 ## Use a Windows PC from a Mac
 
-The Mac remote desktop client supports macOS 13 Ventura or later on Apple silicon and Intel. The PC runs the Windows app, and the Mac uses Tailscale and RustDesk for the connection. [Download Desk to Desk for macOS](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.7.2/Desk-to-Desk-macOS.dmg)
+The Mac remote desktop client supports macOS 13 Ventura or later on Apple silicon and Intel. The PC runs the Windows app, and the Mac uses Tailscale and RustDesk for the connection. [Download Desk to Desk for macOS](https://github.com/heyvian/dr-fixboi-desk-to-desk/releases/download/v0.8.0/Desk-to-Desk-macOS.dmg)
 
 1. Open the disk image and drag **Desk to Desk** into **Applications**. Open it from there. This preview is ad hoc signed and distributed without Apple notarization. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway** after your first attempt to open it. [Apple’s instructions](https://support.apple.com/en-us/102445)
 2. If the Mac is missing Tailscale or RustDesk, use the download buttons in Desk to Desk to get the official apps. Install both, then open Tailscale and sign in to the same account you use on the Windows PC.
@@ -104,12 +115,12 @@ Use **Recovery** to start Tailscale and RustDesk remotely while the home PC is o
 | --- | --- |
 | [RustDesk](https://github.com/rustdesk/rustdesk) | Remote desktop, input, and multi-monitor controls. Desk to Desk installs the official Windows client during setup. |
 | [Tailscale](https://github.com/tailscale/tailscale) and [WireGuard](https://www.wireguard.com/) | The private connection between PCs. Desk to Desk installs the official Tailscale Windows client during setup. |
-| [Syncthing](https://github.com/syncthing/syncthing/tree/v2.1.7) | The bundled engine for encrypted sync, file version history, and conflict copies. Its Mozilla Public License 2.0 is included in the ZIP. |
+| [Syncthing](https://github.com/syncthing/syncthing/tree/v2.1.7) | The bundled engine for encrypted sync, file version history, and conflict copies. Its Mozilla Public License 2.0 is included with the app. |
 | [Python](https://www.python.org/) and [Tcl/Tk](https://www.tcl-lang.org/) | The bundled application runtime and desktop interface. Runtime licenses are included in the ZIP. |
 | [Python Build Standalone](https://github.com/astral-sh/python-build-standalone/releases/tag/20261124) | The portable Windows Python distribution. |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | Builds the Windows setup executable and uninstaller. |
 | [Windows SMB](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview) | The built-in Windows protocol used for live folder access and mapped drives. |
-| [python-qrcode](https://github.com/lincolnloop/python-qrcode) and [ZXing](https://github.com/zxing/zxing) | Generate the pairing QR on Windows and scan it on the Android wake sender. |
+| [python-qrcode](https://github.com/lincolnloop/python-qrcode) and [ZXing](https://github.com/zxing/zxing) | Generate the pairing QR on Windows and scan it in the Android app. |
 
 ## Build and verify
 
@@ -118,5 +129,7 @@ Use Python 3.12 or later and run `python package.py`. The builder verifies the p
 For local development on Windows, put `syncthing.exe` beside the Python source and run `python drive_link.py` with a Python installation that includes Tk.
 
 On a Mac with Xcode or the Xcode Command Line Tools and Python 3.12 or later, run `bash macos/build.sh` to test Tailscale discovery and two-peer sync and build the universal disk image in `dist`.
+
+For Android, run `android/build.sh` with the Android 35 SDK, build tools 35.0.0, JDK 17 or later, and Go 1.26.2. The script builds the ARM64 Syncthing executable from the verified release source, verifies the APK with a temporary signing key, and writes an unsigned distribution APK to `dist`.
 
 Transfer behavior was verified with two Syncthing peers, including save-back, one-time copies, reconnects, and simultaneous-edit conflicts. Full Windows installation, live sharing, and dual-monitor performance still need a real-device test.

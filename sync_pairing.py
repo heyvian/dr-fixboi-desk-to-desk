@@ -182,14 +182,19 @@ class Pairing:
                 and isinstance(binding.get("device"), str)}
 
     def discover(self, own_id, *, status=None):
-        local, _, peers = account_devices(self.read_status() if status is None else status)
+        local, own, peers = account_devices(self.read_status() if status is None else status)
+
+        def mobile_binding(peer):
+            binding = self.settings_data["peers"].get(peer["ID"])
+            return (isinstance(binding, dict) and binding.get("local") == own["ID"]
+                    and binding.get("user") == own["UserID"] and DEVICE_ID.fullmatch(binding.get("device") or ""))
 
         def probe(item):
             address, peer = item
             name = peer.get("HostName") or address
             remembered = self.settings_data["peers"].get(peer["ID"])
             peer_id = remembered.get("device") if isinstance(remembered, dict) else None
-            if peer.get("Online") is not False:
+            if peer.get("Online") is not False and (peer.get("OS") or "").lower() != "android":
                 try:
                     peer_id, name = exchange(local, address, {"protocol": PROTOCOL, "action": "identify"},
                                              own_id, timeout=.6)
@@ -198,7 +203,8 @@ class Pairing:
             return f"{name}  ·  {address}", (address, peer["ID"], peer_id)
 
         devices = [(address, peer) for address, peer in peers.items()
-                   if (peer.get("OS") or "windows").lower() in {"windows", "macos", "darwin"}]
+                   if (peer.get("OS") or "windows").lower() in {"windows", "macos", "darwin"}
+                   or ((peer.get("OS") or "").lower() == "android" and mobile_binding(peer))]
         with ThreadPoolExecutor(max_workers=8) as workers:
             result = list(workers.map(probe, devices))
         return dict(sorted(result, key=lambda item: item[0].casefold()))
@@ -209,6 +215,14 @@ class Pairing:
         peer = peers.get(address)
         if not peer or peer["ID"] != node:
             raise ValueError("The selected PC’s Tailscale identity changed. Refresh the computer list.")
+        if (peer.get("OS") or "").lower() == "android":
+            binding = self.settings_data["peers"].get(node)
+            if (not isinstance(binding, dict) or binding.get("local") != own["ID"]
+                    or binding.get("user") != own["UserID"]
+                    or not DEVICE_ID.fullmatch(binding.get("device") or "") or binding["device"] != target[2]):
+                raise ValueError("Pair from Desk to Desk on the Android device first.")
+            self.engine.pair(binding["device"], peer.get("HostName") or address, exist_ok=True)
+            return binding["device"]
         device_id, name = exchange(local, address, {
             "protocol": PROTOCOL, "action": "pair", "device": own_id, "name": self.name,
         }, own_id)

@@ -39,6 +39,34 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        SharedPreferences settings = WakeService.settings(this);
+        if (settings.getBoolean("enabled", false) || "sender".equals(settings.getString("mode", ""))) {
+            showSender();
+        } else if ("full".equals(settings.getString("mode", ""))) {
+            openFull();
+        } else {
+            LinearLayout content = screen();
+            content.addView(text("Desk to Desk", 29));
+            content.addView(text("Choose how you use this phone. You can switch modes later.", 17));
+            Button full = new Button(this);
+            full.setText("Full app · Connect, copy, and sync");
+            full.setOnClickListener(v -> openFull());
+            content.addView(full);
+            Button sender = new Button(this);
+            sender.setText("Wake sender · Leave this phone at home");
+            sender.setOnClickListener(v -> showSender());
+            content.addView(sender);
+        }
+    }
+
+    private void openFull() {
+        WakeService.settings(this).edit().putString("mode", "full").putBoolean("enabled", false).apply();
+        stopService(new Intent(this, WakeService.class));
+        startActivity(new Intent(this, FullActivity.class));
+        finish();
+    }
+
+    private LinearLayout screen() {
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -52,6 +80,13 @@ public final class MainActivity extends Activity {
         }
         scroll.addView(content);
         setContentView(scroll);
+        return content;
+    }
+
+    private void showSender() {
+        WakeService.settings(this).edit().putString("mode", "sender").apply();
+        stopService(new Intent(this, SyncService.class));
+        LinearLayout content = screen();
         TextView title = text("Desk to Desk\nWake Sender", 29);
         content.addView(title);
         content.addView(text("Scan the QR from Desk to Desk on your home PC, or paste its wake setup code.", 17));
@@ -82,6 +117,14 @@ public final class MainActivity extends Activity {
         status = text("", 17);
         content.addView(status);
         content.addView(text("Leave this phone plugged in on your home Wi-Fi. The sender can run with the screen off.", 16));
+        Button full = new Button(this);
+        full.setText("Switch to Full app");
+        full.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+            .setMessage("Switching stops this phone from sending wake packets at home.")
+            .setPositiveButton("Switch mode", (dialog, item) -> openFull()).setNegativeButton("Cancel", null).show());
+        content.addView(full);
+        ui.removeCallbacks(refresh);
+        refresh.run();
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -136,7 +179,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
-        refresh.run();
+        if (status != null) {
+            ui.removeCallbacks(refresh);
+            refresh.run();
+        }
     }
 
     @Override protected void onStop() {

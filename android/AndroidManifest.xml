@@ -5,13 +5,24 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-feature android:name="android.hardware.camera.any" android:required="false"/>
-    <application android:label="Desk to Desk Wake Sender" android:icon="@drawable/desk_to_desk"
-        android:theme="@style/WakeTheme" android:allowBackup="false" android:usesCleartextTraffic="false">
+    <queries>
+        <package android:name="com.tailscale.ipn"/>
+        <package android:name="com.carriez.flutter_hbb"/>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="smb"/>
+        </intent>
+    </queries>
+    <application android:label="Desk to Desk" android:icon="@drawable/desk_to_desk"
+        android:theme="@style/WakeTheme" android:allowBackup="false" android:extractNativeLibs="true"
+        android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -19,7 +30,14 @@
             </intent-filter>
         </activity>
         <activity android:name=".ScannerActivity" android:exported="false" android:screenOrientation="portrait"/>
+        <activity android:name=".FullActivity" android:exported="false"/>
         <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <service android:name=".SyncService" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <provider android:name=".LibraryProvider" android:authorities="com.drfixboi.desktodesk.wake.files"
+            android:exported="true" android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER"/></intent-filter>
+        </provider>
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

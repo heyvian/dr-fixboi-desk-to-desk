@@ -33,7 +33,7 @@ public final class ScannerActivity extends Activity implements SurfaceHolder.Cal
         SurfaceView preview = new SurfaceView(this);
         preview.getHolder().addCallback(this);
         setContentView(preview);
-        Toast.makeText(this, "Point the camera at the Desk to Desk wake QR code.", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Point the camera at the Desk to Desk pairing QR code.", Toast.LENGTH_LONG).show();
     }
 
     @Override public void surfaceCreated(SurfaceHolder holder) {
@@ -81,7 +81,7 @@ public final class ScannerActivity extends Activity implements SurfaceHolder.Cal
                                                                        width, height, false);
             Result result = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(frame)));
             String code = result.getText();
-            WakeProfile.parse(code);
+            WakeProfile.decode(code);
             return code;
         } catch (Exception error) {
             return null;
